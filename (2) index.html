@@ -1,0 +1,2582 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlas 3D de Montañas del Mundo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #040812; color: #f8fafc;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #canvas-container { position: fixed; inset: 0; z-index: 1; }
+    .glass {
+      background: rgba(9, 15, 29, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    }
+    #detail-panel {
+      position: fixed; top: 68px; right: 16px; bottom: 16px; width: 390px; max-width: calc(100vw - 32px);
+      z-index: 30; overflow-y: auto; border-radius: 16px; padding: 18px;
+      transform: translateX(120%); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #detail-panel.open { transform: translateX(0); }
+    #detail-panel::-webkit-scrollbar { width: 6px; }
+    #detail-panel::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 99px; }
+    #tooltip {
+      position: fixed; z-index: 40; pointer-events: none;
+      padding: 6px 10px; border-radius: 10px; font-size: 12px;
+      opacity: 0; transition: opacity 0.15s;
+    }
+    #toast {
+      position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+      z-index: 60; padding: 8px 16px; border-radius: 999px; font-size: 12px;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    #toast.show { opacity: 1; }
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: fixed; inset: 0; background: #ffffff; color: #0f172a;
+        padding: 28px; overflow: visible; z-index: 9999;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Barra superior -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass pointer-events-auto rounded-2xl px-4 py-2 flex items-center gap-3">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-lg shadow">⛰️</div>
+      <div>
+        <div class="text-sm font-bold tracking-tight leading-none">Atlas 3D de Montañas</div>
+        <div id="header-stats" class="text-[11px] text-slate-300 mt-0.5">Cargando cumbres...</div>
+      </div>
+    </div>
+
+    <div class="glass pointer-events-auto rounded-2xl px-2.5 py-1.5 flex items-center gap-2">
+      <div class="relative">
+        <input id="search-input" type="text" placeholder="Buscar cumbre o país..."
+          class="bg-slate-900/70 border border-slate-700/70 rounded-xl px-3 py-1.5 text-xs w-44 sm:w-56 outline-none focus:border-sky-400" />
+        <div id="search-results" class="hidden absolute top-10 left-0 right-0 glass rounded-xl max-h-64 overflow-y-auto z-50"></div>
+      </div>
+      <select id="filter-climb" title="Filtrar por modalidad"
+        class="hidden md:block bg-slate-900/70 border border-slate-700/70 rounded-xl px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-400">
+        <option value="">Todas</option>
+        <option value="Senderismo">Senderismo</option>
+        <option value="Trekking">Trekking</option>
+        <option value="Alta montaña">Alta montaña</option>
+        <option value="Glaciar">Glaciar</option>
+        <option value="Alpinismo">Alpinismo</option>
+      </select>
+      <button id="btn-spain-mode" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold border border-slate-700/60" title="Ver solo picos de España">
+        🇪🇸 España
+      </button>
+      <button id="btn-units" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-medium border border-slate-700/60" title="Cambiar unidades">
+        m / °C
+      </button>
+      <button id="btn-lang" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold border border-slate-700/60" title="Cambiar idioma (ES/EN/FR)">
+        ES
+      </button>
+      <button id="btn-back-globe" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold shadow">
+        ← Globo
+      </button>
+    </div>
+  </header>
+
+  <!-- Controles Globo -->
+  <div id="globe-hud" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass rounded-2xl px-3 py-2 flex items-center gap-2 text-xs">
+    <span class="text-slate-300 hidden sm:inline">Arrastra para rotar · Clic para pausar/girar</span>
+    <button id="btn-toggle-spin" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-medium border border-slate-700/60" title="Pausar o reanudar el giro">⏸ Pausar</button>
+    <button id="btn-zoom-in" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold" title="Acercar">＋</button>
+    <button id="btn-zoom-out" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold" title="Alejar">－</button>
+  </div>
+
+  <!-- Controles Modo Local 3D -->
+  <div id="local-hud" class="hidden fixed bottom-4 left-4 z-20 flex flex-wrap items-center gap-2">
+    <div class="glass rounded-2xl p-1.5 flex items-center gap-1 text-xs">
+      <button data-layer="sat" class="layer-btn px-2.5 py-1 rounded-xl bg-sky-600 font-semibold">Satélite</button>
+      <button data-layer="topo" class="layer-btn px-2.5 py-1 rounded-xl hover:bg-slate-800">Topo</button>
+      <button data-layer="slope" class="layer-btn px-2.5 py-1 rounded-xl hover:bg-slate-800">Aludes</button>
+    </div>
+    <div class="glass rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs">
+      <span id="sun-label">☀️ 13:00</span>
+      <input id="sun-slider" type="range" min="6" max="20" step="0.5" value="13" class="w-24 accent-amber-400" />
+    </div>
+    <button id="btn-compass" class="glass rounded-2xl px-3 py-1.5 text-xs font-semibold hover:bg-slate-800" title="Reset Norte">
+      N ↑
+    </button>
+    <button id="btn-contours" class="glass rounded-2xl px-3 py-1.5 text-xs font-semibold hover:bg-slate-800" title="Mostrar/ocultar curvas de nivel">
+      ≡ Curvas
+    </button>
+    <div id="avalanche-legend" class="hidden glass rounded-2xl px-3 py-1.5 text-[11px] flex items-center gap-2">
+      <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></i>&lt;28°</span>
+      <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></i>28-35°</span>
+      <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-orange-500 inline-block"></i>35-45°</span>
+      <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-fuchsia-600 inline-block"></i>&gt;45°</span>
+    </div>
+  </div>
+
+  <!-- Tooltip y Toast -->
+  <div id="tooltip" class="glass"></div>
+  <div id="toast" class="glass font-medium"></div>
+
+  <!-- Panel lateral de detalle -->
+  <aside id="detail-panel" class="glass space-y-4">
+    <div id="d-hero-wrap" class="hidden rounded-xl overflow-hidden border border-slate-700/60 bg-slate-900/70">
+      <img id="d-hero-img" alt="Foto de la montaña" class="w-full h-36 object-cover" />
+    </div>
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <div id="d-country" class="text-[11px] uppercase tracking-wider text-sky-400 font-semibold"></div>
+        <h2 id="d-name" class="text-xl font-bold leading-tight"></h2>
+        <div id="d-range" class="text-xs text-slate-400"></div>
+      </div>
+      <button id="btn-close-panel" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300">✕</button>
+    </div>
+
+    <div class="flex flex-wrap gap-1.5 text-[11px]">
+      <span id="d-climb-badge" class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30"></span>
+      <span id="d-shape-badge" class="px-2 py-0.5 rounded-full bg-slate-700/60 text-slate-200"></span>
+      <span id="d-route-badge" class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30"></span>
+      <span id="d-dem-badge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">DEM cargando…</span>
+    </div>
+
+    <!-- Acciones rápidas -->
+    <div class="grid grid-cols-2 gap-2 text-xs">
+      <button id="btn-fly-route" class="px-3 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 font-semibold shadow">
+        ▶ Recorrer ruta
+      </button>
+      <button id="btn-journal" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 font-medium">
+        ☆ Marcar subida
+      </button>
+      <button id="btn-compare" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 font-medium">
+        ⚖️ Comparar
+      </button>
+      <button id="btn-gpx" class="px-3 py-2 rounded-xl bg-violet-700/80 hover:bg-violet-600 font-medium">
+        📂 Cargar .gpx
+      </button>
+      <button id="btn-share-peak" class="col-span-2 px-3 py-2 rounded-xl bg-sky-700/80 hover:bg-sky-600 font-medium">
+        🔗 Compartir enlace directo
+      </button>
+      <button id="btn-export-gpx" class="col-span-2 px-3 py-2 rounded-xl bg-teal-700/80 hover:bg-teal-600 font-medium">
+        ⬇ Exportar ruta a .gpx
+      </button>
+      <button id="btn-open-dossier" class="col-span-2 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold shadow">
+        📖 Ver presentación completa (foto + mapa + zona)
+      </button>
+      <input id="gpx-input" type="file" accept=".gpx" class="hidden" />
+    </div>
+
+    <!-- Nota personal / historial de la cumbre -->
+    <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-800 space-y-1.5 text-xs">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-slate-200 text-[11px]">📝 Nota personal / fecha</span>
+        <span id="d-note-status" class="text-[10px] text-emerald-400"></span>
+      </div>
+      <textarea id="d-note-input" rows="2" placeholder="Ej: Subida en julio 2026, buena nieve en la canal..."
+        class="w-full bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-sky-400 resize-none"></textarea>
+    </div>
+
+    <div id="gpx-info" class="hidden text-[11px] bg-violet-950/60 border border-violet-500/40 rounded-xl p-2.5 flex items-center justify-between">
+      <span id="gpx-stats"></span>
+      <button id="btn-clear-gpx" class="text-violet-200 hover:text-white font-bold ml-2">✕</button>
+    </div>
+
+    <!-- Métricas -->
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-800">
+        <div id="lbl-elev" class="text-[10px] text-slate-400">Altitud</div>
+        <div id="d-elev" class="text-sm font-bold mt-0.5"></div>
+      </div>
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-800">
+        <div id="lbl-gain" class="text-[10px] text-slate-400">Desnivel +</div>
+        <div id="d-gain" class="text-sm font-bold mt-0.5"></div>
+      </div>
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-800">
+        <div id="lbl-dist" class="text-[10px] text-slate-400">Distancia</div>
+        <div id="d-dist" class="text-sm font-bold mt-0.5"></div>
+      </div>
+    </div>
+
+    <!-- Perfil SVG -->
+    <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-800">
+      <div class="flex items-center justify-between text-[11px] text-slate-300 mb-1.5">
+        <span id="lbl-profile" class="font-semibold">Perfil topográfico de la ruta</span>
+        <span id="d-time" class="text-sky-400"></span>
+      </div>
+      <svg id="elev-svg" viewBox="0 0 320 90" class="w-full h-24 overflow-visible"></svg>
+    </div>
+
+    <!-- Clima + Semáforo + Windchill -->
+    <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-800 space-y-2">
+      <div class="flex items-center justify-between">
+        <span id="lbl-meteo" class="text-xs font-semibold">Meteo en vivo & Seguridad</span>
+        <span id="w-traffic" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Consultando…</span>
+      </div>
+      <div id="w-current" class="grid grid-cols-3 gap-2 text-center text-xs"></div>
+      <div id="w-forecast" class="grid grid-cols-3 gap-1.5 text-center text-[10px]"></div>
+      <div class="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
+        <span id="w-iso" class="text-slate-300">Isoterma 0 °C: —</span>
+        <a id="w-avalanche-link" href="#" target="_blank" rel="noopener" class="text-sky-400 hover:underline font-medium">Boletín aludes ↗</a>
+      </div>
+    </div>
+
+    <!-- Acceso y presupuesto -->
+    <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-800 space-y-1.5 text-xs">
+      <div id="lbl-access-title" class="font-semibold text-slate-200">Cómo llegar y presupuesto estimado</div>
+      <div id="d-access" class="text-slate-300 text-[11px]"></div>
+      <div id="d-start-point" class="text-sky-300 text-[11px]"></div>
+      <div id="d-refuge" class="text-amber-300 text-[11px]"></div>
+      <div id="d-cost" class="text-emerald-400 font-semibold text-[11px]"></div>
+      <a id="d-agency-link" href="#" target="_blank" rel="noopener"
+         class="hidden inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-white text-[11px] font-semibold transition">
+        🧗 Contratar guía / agencia ↗
+      </a>
+      <a id="d-route-official-link" href="#" target="_blank" rel="noopener"
+         class="hidden inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1.5 rounded-lg bg-slate-700/80 hover:bg-slate-600 text-sky-200 border border-slate-600/70 text-[11px] font-semibold transition">
+        🗺️ Verificar ruta oficial ↗
+      </a>
+    </div>
+
+    <!-- Checklist inteligente y rescate -->
+    <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-800 space-y-2 text-xs">
+      <div class="flex items-center justify-between">
+        <span id="lbl-checklist-title" class="font-semibold text-slate-200">Checklist de equipo inteligente</span>
+        <span id="d-rescue" class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold"></span>
+      </div>
+      <ul id="d-checklist" class="text-[11px] text-slate-300 space-y-1 list-disc list-inside"></ul>
+      <button id="btn-print-briefing" class="w-full mt-2 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold shadow">
+        🖨️ Exportar Briefing de Cordada
+      </button>
+    </div>
+  </aside>
+
+  <!-- Modal comparador -->
+  <div id="compare-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl p-5 w-full max-w-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Comparador de Cumbres</h3>
+        <button id="btn-close-compare" class="p-1 rounded-lg hover:bg-slate-800">✕</button>
+      </div>
+      <div id="compare-body" class="grid grid-cols-2 gap-3 text-xs"></div>
+      <svg id="compare-svg" viewBox="0 0 420 110" class="w-full h-28 bg-slate-900/70 rounded-xl p-2 border border-slate-800"></svg>
+    </div>
+  </div>
+
+  <!-- Modal Presentación Completa (Dossier de la Montaña) -->
+  <div id="dossier-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-6">
+    <div class="glass rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div id="dos-country" class="text-[11px] uppercase tracking-wider text-sky-400 font-semibold"></div>
+          <h3 id="dos-name" class="text-2xl font-bold leading-tight"></h3>
+          <div id="dos-range" class="text-xs text-slate-300 mt-0.5"></div>
+        </div>
+        <button id="btn-close-dossier" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="rounded-xl overflow-hidden border border-slate-700/60 bg-slate-900/70">
+          <img id="dos-photo" alt="Foto de la montaña" class="w-full h-56 object-cover" />
+        </div>
+        <div class="rounded-xl overflow-hidden border border-slate-700/60 bg-slate-900/70 relative">
+          <iframe id="dos-map" title="Mapa topográfico de la zona" class="w-full h-56 border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          <div class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] text-sky-300 border border-slate-700/60">
+            Mapa real OpenStreetMap · Zona y aproximación
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800">
+          <div class="text-[10px] text-slate-400">Altitud</div>
+          <div id="dos-elev" class="font-bold text-sm mt-0.5"></div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800">
+          <div class="text-[10px] text-slate-400">Desnivel +</div>
+          <div id="dos-gain" class="font-bold text-sm mt-0.5"></div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800">
+          <div class="text-[10px] text-slate-400">Distancia</div>
+          <div id="dos-dist" class="font-bold text-sm mt-0.5"></div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800">
+          <div class="text-[10px] text-slate-400">Modalidad</div>
+          <div id="dos-climb" class="font-bold text-sm mt-0.5 text-sky-300"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-800 space-y-1.5">
+          <div class="font-semibold text-slate-200">🧭 Acceso, refugios y ruta</div>
+          <div id="dos-route" class="text-amber-300"></div>
+          <div id="dos-access" class="text-slate-300"></div>
+          <div id="dos-start" class="text-sky-300"></div>
+          <div id="dos-refuge" class="text-slate-200"></div>
+          <div id="dos-cost" class="text-emerald-400 font-semibold"></div>
+        </div>
+        <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-800 space-y-1.5">
+          <div class="font-semibold text-slate-200">🍽️ Gastronomía típica de la zona</div>
+          <ul id="dos-food" class="text-slate-300 list-disc list-inside space-y-1"></ul>
+          <div class="font-semibold text-slate-200 pt-2">🏛️ Sitios imprescindibles que visitar cerca</div>
+          <ul id="dos-visit" class="text-slate-300 list-disc list-inside space-y-1"></ul>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex flex-wrap gap-2 text-xs">
+          <a id="dos-route-link" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 font-semibold">🗺️ Ruta oficial ↗</a>
+          <a id="dos-agency-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-2 rounded-xl bg-sky-700/80 hover:bg-sky-600 font-semibold">🧗 Agencia / Guía ↗</a>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button id="dos-btn-briefing" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold">🖨️ Briefing</button>
+          <button id="dos-btn-explore" class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 font-semibold shadow">▶ Explorar en 3D</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Área imprimible para Briefing de Cordada -->
+  <div id="print-area" class="hidden"></div>
+
+  <script>
+    // =========================================================================
+    // 1. CATÁLOGO DE MONTAÑAS (51 CUMBRES)
+    // =========================================================================
+    const MOUNTAINS = [
+      { name: "Everest", country: "Nepal / China", range: "Himalaya", lat: 27.9881, lon: 86.9250, elev: 8849, gain: 3500, dist: 18, shape: "spire", climb: "Alta montaña", route: "Arista SE", access: "Vuelo desde Katmandú a Lukla + trekking Valle del Khumbu (8-10 días).", cost: "38.000 € – 75.000 €" },
+      { name: "Aconcagua", country: "Argentina", range: "Andes", lat: -32.6532, lon: -70.0109, elev: 6961, gain: 3000, dist: 28, shape: "massif", climb: "Alta montaña", route: "Ruta Normal", access: "Mendoza → Puente del Inca / Horcones (3,5 h por Ruta 7).", cost: "2.800 € – 5.200 €" },
+      { name: "Denali", country: "EE. UU.", range: "Alaska", lat: 63.0692, lon: -151.0070, elev: 6190, gain: 4000, dist: 32, shape: "massif", climb: "Glaciar", route: "West Buttress", access: "Anchorage → Talkeetna → avioneta al glaciar Kahiltna.", cost: "5.500 € – 9.800 €" },
+      { name: "Kilimanjaro", country: "Tanzania", range: "Rift Valley", lat: -3.0674, lon: 37.3556, elev: 5895, gain: 4100, dist: 35, shape: "volcano", climb: "Trekking", route: "Machame", access: "Aeropuerto Kilimanjaro (JRO) → Moshi / Arusha (1 h).", cost: "1.900 € – 3.400 €" },
+      { name: "Monte Kenia", country: "Kenia", range: "África Oriental", lat: -0.1521, lon: 37.3084, elev: 5199, gain: 2200, dist: 24, shape: "spire", climb: "Alta montaña", route: "Point Lenana", access: "Nairobi → Nanyuki / Sirimon Gate (3,5 h).", cost: "900 € – 1.800 €" },
+      { name: "Ras Dashen", country: "Etiopía", range: "Simien", lat: 13.2367, lon: 38.3725, elev: 4550, gain: 1650, dist: 22, shape: "ridge", climb: "Trekking", route: "Chnek", access: "Gondar → Debark → Parque Nacional Simien.", cost: "650 € – 1.250 €" },
+      { name: "Mont Blanc", country: "Francia / Italia", range: "Alpes", lat: 45.8326, lon: 6.8652, elev: 4808, gain: 2450, dist: 19, shape: "massif", climb: "Glaciar", route: "Vía Gouter", access: "Ginebra → Chamonix (1 h 15 min) → Saint-Gervais.", cost: "950 € – 1.850 €" },
+      { name: "Cervino", country: "Suiza / Italia", range: "Alpes", lat: 45.9766, lon: 7.6586, elev: 4478, gain: 1220, dist: 9, shape: "spire", climb: "Alpinismo", route: "Arista Hörnli", access: "Zúrich/Ginebra → Zermatt (tren) → Schwarzsee.", cost: "1.400 € – 2.200 €" },
+      { name: "Toubkal", country: "Marruecos", range: "Alto Atlas", lat: 31.0592, lon: -7.9158, elev: 4167, gain: 2400, dist: 20, shape: "massif", climb: "Trekking", route: "Imlil", access: "Marrakech → Imlil (1 h 30 min en taxi/coche).", cost: "220 € – 480 €" },
+      { name: "Teide", country: "España", range: "Tenerife", lat: 28.2724, lon: -16.6425, elev: 3715, gain: 1360, dist: 17, shape: "volcano", climb: "Senderismo", route: "Montaña Blanca", access: "Santa Cruz de Tenerife → TF-24 / TF-21 (1 h).", cost: "40 € – 160 €" },
+      { name: "Mulhacén", country: "España", range: "Sierra Nevada", lat: 37.0535, lon: -3.3114, elev: 3479, gain: 1400, dist: 18, shape: "massif", climb: "Trekking", route: "Capileira / Hoya", access: "Granada → Capileira (1 h 15 min).", cost: "40 € – 140 €" },
+      { name: "Aneto", country: "España", range: "Pirineos", lat: 42.6311, lon: 0.6565, elev: 3404, gain: 1500, dist: 16, shape: "ridge", climb: "Glaciar", route: "La Besurta", access: "Huesca / Zaragoza → Benasque → La Besurta.", cost: "120 € – 320 €" },
+      { name: "Monte Perdido", country: "España", range: "Pirineos", lat: 42.6752, lon: 0.0342, elev: 3355, gain: 2030, dist: 22, shape: "massif", climb: "Alta montaña", route: "Góriz / Escupidera", access: "Huesca → Torla → Ordesa (autobús en temporada).", cost: "90 € – 240 €" },
+      { name: "Gran Bachimala & Punta del Sabre", country: "España", range: "Pirineos", lat: 42.7031, lon: 0.3958, elev: 3177, gain: 1510, dist: 15, shape: "ridge", climb: "Alta montaña", route: "Circular: Viadós → Sabre → Bachimala", access: "Huesca → Plan → San Juan de Plan → Refugio de Viadós (11 km de pista).", cost: "80 € – 190 €" },
+      { name: "Almanzor", country: "España", range: "Sierra de Gredos", lat: 40.2467, lon: -5.2979, elev: 2591, gain: 1050, dist: 15, shape: "spire", climb: "Alpinismo", route: "Laguna Grande", access: "Madrid / Ávila → Plataforma de Gredos (2 h 30 min).", cost: "45 € – 150 €" },
+      { name: "Peñalara", country: "España", range: "Sierra de Guadarrama", lat: 40.8504, lon: -3.9553, elev: 2428, gain: 620, dist: 11, shape: "ridge", climb: "Senderismo", route: "Puerto de Cotos", access: "Madrid → Puerto de Cotos (1 h 15 min).", cost: "20 € – 65 €" },
+      { name: "Moncayo", country: "España", range: "Sistema Ibérico", lat: 41.7876, lon: -1.8384, elev: 2314, gain: 740, dist: 10, shape: "massif", climb: "Senderismo", route: "Santuario", access: "Zaragoza → Tarazona → Santuario del Moncayo.", cost: "25 € – 70 €" },
+      { name: "Pico del Lobo", country: "España", range: "Sierra de Ayllón", lat: 41.1835, lon: -3.4660, elev: 2274, gain: 610, dist: 9, shape: "ridge", climb: "Senderismo", route: "La Pinilla", access: "Madrid → Cerezo de Arriba / La Pinilla (1 h 30 min).", cost: "20 € – 65 €" },
+      { name: "La Maliciosa", country: "España", range: "Sierra de Guadarrama", lat: 40.7689, lon: -3.9682, elev: 2227, gain: 1050, dist: 14, shape: "spire", climb: "Trekking", route: "La Barranca", access: "Madrid → Navacerrada / La Barranca (1 h).", cost: "15 € – 55 €" },
+      { name: "La Peñota", country: "España", range: "Sierra de Guadarrama", lat: 40.7556, lon: -4.1136, elev: 1945, gain: 760, dist: 12, shape: "ridge", climb: "Senderismo", route: "Cercedilla", access: "Madrid → Cercedilla (tren Cercanías C-8, 1 h 15 min).", cost: "15 € – 45 €" },
+      { name: "Posets (Llardana)", country: "España", range: "Pirineos", lat: 42.6542, lon: 0.4353, elev: 3369, gain: 1850, dist: 17, shape: "ridge", climb: "Alta montaña", route: "Canal Fonda / Ángel Orús", access: "Huesca → Eriste → Espigantosa → Refugio Ángel Orús.", cost: "90 € – 220 €" },
+      { name: "Veleta", country: "España", range: "Sierra Nevada", lat: 37.0561, lon: -3.3658, elev: 3396, gain: 920, dist: 12, shape: "massif", climb: "Trekking", route: "Hoya de la Mora", access: "Granada → Pradollano → Hoya de la Mora (50 min).", cost: "30 € – 95 €" },
+      { name: "Torrecerredo", country: "España", range: "Picos de Europa", lat: 43.1978, lon: -4.8517, elev: 2650, gain: 1250, dist: 16, shape: "spire", climb: "Alpinismo", route: "Cabrones / Jou de los Cabrones", access: "Arenas de Cabrales → Poncebos → Bulnes / Pandébano.", cost: "90 € – 220 €" },
+      { name: "Naranjo de Bulnes (Picu Urriellu)", country: "España", range: "Picos de Europa", lat: 43.1961, lon: -4.8194, elev: 2519, gain: 1180, dist: 13, shape: "spire", climb: "Alpinismo", route: "Vega de Urriellu / Cara Sur", access: "Sotres → Collado Pandébano → Vega de Urriellu.", cost: "120 € – 320 €" },
+      { name: "Peña Telera", country: "España", range: "Pirineos", lat: 42.6481, lon: -0.3514, elev: 2764, gain: 1240, dist: 14, shape: "ridge", climb: "Alpinismo", route: "Piedrafita / Gran Diagonal", access: "Sabiñánigo → Piedrafita de Jaca → Ibón de Piedrafita.", cost: "60 € – 170 €" },
+      { name: "Chimborazo", country: "Ecuador", range: "Andes", lat: -1.4693, lon: -78.8175, elev: 6263, gain: 1450, dist: 13, shape: "volcano", climb: "Glaciar", route: "Arista Veintimilla", access: "Quito → Riobamba → Refugio Carrel (4 h).", cost: "650 € – 1.250 €" },
+      { name: "Cotopaxi", country: "Ecuador", range: "Andes", lat: -0.6838, lon: -78.4372, elev: 5897, gain: 1350, dist: 11, shape: "volcano", climb: "Glaciar", route: "Refugio José Rivas", access: "Quito → Parque Nacional Cotopaxi (2 h).", cost: "450 € – 850 €" },
+      { name: "Nevado Sajama", country: "Bolivia", range: "Andes", lat: -18.1083, lon: -68.8825, elev: 6542, gain: 1750, dist: 16, shape: "volcano", climb: "Glaciar", route: "Arista NO", access: "La Paz → Patacamaya → Sajama (4 h 30 min).", cost: "550 € – 1.100 €" },
+      { name: "Illimani", country: "Bolivia", range: "Cordillera Real", lat: -16.6333, lon: -67.7917, elev: 6438, gain: 2050, dist: 18, shape: "spire", climb: "Alpinismo", route: "Nido de Cóndores", access: "La Paz → Pinaya (3 h en 4x4).", cost: "500 € – 980 €" },
+      { name: "Volcán Tajumulco", country: "Guatemala", range: "Sierra Madre", lat: 15.0431, lon: -91.9036, elev: 4220, gain: 1220, dist: 12, shape: "volcano", climb: "Trekking", route: "Tuichán", access: "Quetzaltenango → San Marcos / Tuichán (2 h 30 min).", cost: "60 € – 140 €" },
+      { name: "Volcán Acatenango", country: "Guatemala", range: "Sierra Madre", lat: 14.5006, lon: -90.8758, elev: 3976, gain: 1620, dist: 14, shape: "volcano", climb: "Trekking", route: "La Soledad", access: "Antigua Guatemala → Aldea La Soledad (1 h 15 min).", cost: "80 € – 180 €" },
+      { name: "Cerro Chirripó", country: "Costa Rica", range: "Cordillera de Talamanca", lat: 9.4836, lon: -83.4889, elev: 3820, gain: 2450, dist: 38, shape: "ridge", climb: "Trekking", route: "San Gerardo de Rivas", access: "San José → San Isidro de El General → San Gerardo.", cost: "110 € – 240 €" },
+      { name: "Volcán Barú", country: "Panamá", range: "Cordillera de Talamanca", lat: 8.8080, lon: -82.5430, elev: 3474, gain: 1720, dist: 27, shape: "volcano", climb: "Trekking", route: "Boquete", access: "David → Boquete (45 min).", cost: "50 € – 130 €" },
+      { name: "Volcán Irazú", country: "Costa Rica", range: "Cordillera Central", lat: 9.9792, lon: -83.8525, elev: 3432, gain: 480, dist: 8, shape: "volcano", climb: "Senderismo", route: "Cráter Principal", access: "San José → Cartago → PN Volcán Irazú (1 h 30 min).", cost: "30 € – 90 €" },
+      { name: "Fuji", country: "Japón", range: "Honshu", lat: 35.3606, lon: 138.7274, elev: 3776, gain: 1470, dist: 14, shape: "volcano", climb: "Senderismo", route: "Yoshida", access: "Tokio (Shinjuku) → 5ª estación Fuji (2 h 30 min).", cost: "120 € – 280 €" },
+      { name: "Ben Nevis", country: "Reino Unido", range: "Highlands", lat: 56.7969, lon: -5.0036, elev: 1345, gain: 1320, dist: 17, shape: "massif", climb: "Trekking", route: "Mountain Track", access: "Glasgow / Inverness → Fort William (2 h 30 min).", cost: "40 € – 120 €" },
+      // Alpes (+7)
+      { name: "Monte Rosa", country: "Suiza / Italia", range: "Alpes", lat: 45.9369, lon: 7.8669, elev: 4634, gain: 1850, dist: 18, shape: "massif", climb: "Glaciar", route: "Monte Rosa Hütte", access: "Zermatt (tren) → Rotenboden → Monte Rosa Hütte.", cost: "850 € – 1.650 €" },
+      { name: "Jungfrau", country: "Suiza", range: "Alpes Berneses", lat: 46.5369, lon: 7.9625, elev: 4158, gain: 720, dist: 9, shape: "spire", climb: "Alpinismo", route: "Mönchsjoch", access: "Interlaken → Grindelwald → tren Jungfraujoch.", cost: "750 € – 1.450 €" },
+      { name: "Eiger", country: "Suiza", range: "Alpes Berneses", lat: 46.5775, lon: 8.0053, elev: 3967, gain: 1350, dist: 11, shape: "spire", climb: "Alpinismo", route: "Arista Mittellegi", access: "Interlaken → Grindelwald → tren Eismeer.", cost: "1.200 € – 2.100 €" },
+      { name: "Gran Paradiso", country: "Italia", range: "Alpes Grayos", lat: 45.5183, lon: 7.2667, elev: 4061, gain: 1300, dist: 14, shape: "massif", climb: "Glaciar", route: "Refugio Vittorio Emanuele", access: "Turín / Aosta → Pont Valsavarenche (2 h).", cost: "380 € – 780 €" },
+      { name: "Grandes Jorasses", country: "Francia / Italia", range: "Macizo Mont Blanc", lat: 45.8686, lon: 6.9889, elev: 4208, gain: 1600, dist: 15, shape: "ridge", climb: "Alpinismo", route: "Refugio Boccalatte", access: "Courmayeur → Planpincieux / Val Ferret.", cost: "1.100 € – 1.950 €" },
+      { name: "Piz Bernina", country: "Suiza / Italia", range: "Alpes Réticos", lat: 46.3822, lon: 9.9081, elev: 4049, gain: 1500, dist: 14, shape: "ridge", climb: "Alpinismo", route: "Arista Biancograt", access: "St. Moritz → Pontresina → Refugio Tschierva.", cost: "950 € – 1.750 €" },
+      { name: "Grossglockner", country: "Austria", range: "Hohe Tauern", lat: 47.0742, lon: 12.6947, elev: 3798, gain: 1880, dist: 13, shape: "spire", climb: "Alpinismo", route: "Stüdlhütte / Normal", access: "Salzburgo → Kals am Grossglockner / Lucknerhaus.", cost: "480 € – 920 €" },
+      // África (+5)
+      { name: "Monte Stanley", country: "Uganda / RD Congo", range: "Rwenzori", lat: 0.3861, lon: 29.8719, elev: 5109, gain: 1700, dist: 26, shape: "massif", climb: "Glaciar", route: "Margherita Peak", access: "Entebbe / Kampala → Kasese → Nyakalengija (7 h).", cost: "1.600 € – 2.800 €" },
+      { name: "Monte Meru", country: "Tanzania", range: "Rift Valley", lat: -3.2468, lon: 36.7495, elev: 4566, gain: 3060, dist: 29, shape: "volcano", climb: "Trekking", route: "Momella Gate", access: "Arusha → Parque Nacional Arusha (1 h).", cost: "750 € – 1.350 €" },
+      { name: "Monte Elgon", country: "Uganda / Kenia", range: "África Oriental", lat: 1.1181, lon: 34.5256, elev: 4321, gain: 1500, dist: 24, shape: "volcano", climb: "Trekking", route: "Sasa / Wagagai", access: "Kampala → Mbale → Budadiri (5 h).", cost: "450 € – 890 €" },
+      { name: "Jebel M'Goun", country: "Marruecos", range: "Alto Atlas", lat: 31.5086, lon: -6.4442, elev: 4071, gain: 1550, dist: 23, shape: "ridge", climb: "Trekking", route: "Aït Bouguemez", access: "Marrakech → Azilal → Valle de Aït Bouguemez (5 h).", cost: "240 € – 520 €" },
+      { name: "Monte Camerún", country: "Camerún", range: "Línea Volcánica", lat: 4.2167, lon: 9.1700, elev: 4040, gain: 3040, dist: 31, shape: "volcano", climb: "Trekking", route: "Buea / Guinness", access: "Duala → Buea (1 h 30 min por carretera).", cost: "380 € – 760 €" },
+      // América (+8)
+      { name: "Ojos del Salado", country: "Chile / Argentina", range: "Andes", lat: -27.1092, lon: -68.5408, elev: 6893, gain: 1650, dist: 16, shape: "volcano", climb: "Alta montaña", route: "Refugio Atacama", access: "Copiapó → Laguna Verde → Refugio Atacama (4x4).", cost: "2.400 € – 4.500 €" },
+      { name: "Huascarán", country: "Perú", range: "Cordillera Blanca", lat: -9.1219, lon: -77.6042, elev: 6768, gain: 2900, dist: 24, shape: "massif", climb: "Glaciar", route: "Garganta / Musho", access: "Lima → Huaraz (bus 8 h) → Musho.", cost: "1.650 € – 3.100 €" },
+      { name: "Mount Logan", country: "Canadá", range: "San Elías", lat: 60.5672, lon: -140.4055, elev: 5959, gain: 3300, dist: 36, shape: "massif", climb: "Glaciar", route: "King Trench", access: "Whitehorse → Kluane → avioneta desde Silver City.", cost: "4.800 € – 8.500 €" },
+      { name: "Alpamayo", country: "Perú", range: "Cordillera Blanca", lat: -8.8789, lon: -77.6525, elev: 5947, gain: 1600, dist: 19, shape: "spire", climb: "Alpinismo", route: "Vía Ferrari", access: "Huaraz → Caraz → Cashapampa.", cost: "1.450 € – 2.750 €" },
+      { name: "Pico de Orizaba", country: "México", range: "Eje Neovolcánico", lat: 19.0303, lon: -97.2681, elev: 5636, gain: 1380, dist: 10, shape: "volcano", climb: "Glaciar", route: "Glaciar de Jamapa", access: "Puebla / CDMX → Tlachichuca → Refugio Piedra Grande.", cost: "380 € – 760 €" },
+      { name: "Mount Rainier", country: "EE. UU.", range: "Cascadas", lat: 46.8523, lon: -121.7603, elev: 4392, gain: 2740, dist: 26, shape: "volcano", climb: "Glaciar", route: "Disappointment Cleaver", access: "Seattle → Paradise Visitor Center (2 h 30 min).", cost: "650 € – 1.450 €" },
+      { name: "Fitz Roy", country: "Argentina", range: "Patagonia", lat: -49.2713, lon: -73.0432, elev: 3405, gain: 1450, dist: 16, shape: "spire", climb: "Alpinismo", route: "Laguna de los Tres", access: "El Calafate → El Chaltén (3 h en bus).", cost: "450 € – 1.200 €" },
+      { name: "Volcán Villarrica", country: "Chile", range: "Andes del Sur", lat: -39.4209, lon: -71.9396, elev: 2847, gain: 1400, dist: 11, shape: "volcano", climb: "Alta montaña", route: "Centro de Ski", access: "Temuco → Pucón (1 h 30 min) → acceso volcán.", cost: "140 € – 280 €" },
+      // Grecia y Georgia (+2)
+      { name: "Monte Olimpo (Mytikas)", country: "Grecia", range: "Olimpo", lat: 40.0856, lon: 22.3586, elev: 2917, gain: 1820, dist: 19, shape: "ridge", climb: "Alta montaña", route: "Prionia / Spilios Agapitos", access: "Tesalónica → Litochoro → Prionia (1 h 30 min).", cost: "90 € – 240 €" },
+      { name: "Monte Kazbek", country: "Georgia", range: "Cáucaso", lat: 42.6969, lon: 44.5131, elev: 5054, gain: 2880, dist: 24, shape: "volcano", climb: "Glaciar", route: "Bethlemi Hut / Gergeti", access: "Tiflis → Stepantsminda (Kazbegi, 3 h) → Iglesia de Gergeti.", cost: "450 € – 950 €" }
+    ];
+
+    const FLAG_COLORS = {
+      "España": 0xef4444, "Francia / Italia": 0x3b82f6, "Suiza / Italia": 0xdc2626,
+      "Suiza": 0xdc2626, "Italia": 0x16a34a, "Austria": 0xef4444,
+      "Nepal / China": 0xf97316, "Argentina": 0x38bdf8, "EE. UU.": 0x6366f1,
+      "Canadá": 0xef4444, "Chile": 0x2563eb, "Chile / Argentina": 0x38bdf8,
+      "Perú": 0xdc2626, "México": 0x16a34a, "Uganda / RD Congo": 0xfacc15,
+      "Uganda / Kenia": 0xfacc15, "Camerún": 0x10b981,
+      "Tanzania": 0x22c55e, "Kenia": 0x16a34a, "Etiopía": 0xeab308,
+      "Marruecos": 0xe11d48, "Ecuador": 0xfacc15, "Bolivia": 0x10b981,
+      "Guatemala": 0x0ea5e9, "Panamá": 0xec4899, "Costa Rica": 0x14b8a6,
+      "Japón": 0xf43f5e, "Reino Unido": 0x60a5fa,
+      "Grecia": 0x0d5eaf, "Georgia": 0xef4444
+    };
+
+    const FLAG_STRIPES = {
+      "España": ["#aa151b", "#f1bf00", "#aa151b"],
+      "Francia / Italia": ["#0055a4", "#ffffff", "#ef4135"],
+      "Suiza / Italia": ["#d52b1e", "#ffffff", "#d52b1e"],
+      "Suiza": ["#d52b1e", "#ffffff", "#d52b1e"],
+      "Italia": ["#009246", "#ffffff", "#ce2b37"],
+      "Austria": ["#ed2939", "#ffffff", "#ed2939"],
+      "Nepal / China": ["#dc143c", "#003893", "#dc143c"],
+      "Argentina": ["#74acdf", "#ffffff", "#74acdf"],
+      "EE. UU.": ["#b22234", "#ffffff", "#3c3b6e"],
+      "Canadá": ["#d80621", "#ffffff", "#d80621"],
+      "Chile": ["#0039a6", "#ffffff", "#d52b1e"],
+      "Chile / Argentina": ["#0039a6", "#74acdf", "#d52b1e"],
+      "Perú": ["#d91023", "#ffffff", "#d91023"],
+      "México": ["#006847", "#ffffff", "#ce1126"],
+      "Uganda / RD Congo": ["#000000", "#fcdc04", "#d90000"],
+      "Uganda / Kenia": ["#000000", "#fcdc04", "#006600"],
+      "Camerún": ["#007a5e", "#ce1126", "#fcd116"],
+      "Tanzania": ["#1eb53a", "#00a3dd", "#fcd116"],
+      "Kenia": ["#000000", "#bb0000", "#006600"],
+      "Etiopía": ["#078930", "#fcdd09", "#da121a"],
+      "Marruecos": ["#c1272d", "#006233", "#c1272d"],
+      "Ecuador": ["#ffd100", "#034ea2", "#ed1c24"],
+      "Bolivia": ["#d52b1e", "#f9e300", "#007934"],
+      "Guatemala": ["#4997d0", "#ffffff", "#4997d0"],
+      "Panamá": ["#005293", "#ffffff", "#d21034"],
+      "Costa Rica": ["#002b7f", "#ce1126", "#002b7f"],
+      "Japón": ["#ffffff", "#bc002d", "#ffffff"],
+      "Reino Unido": ["#012169", "#ffffff", "#c8102e"],
+      "Grecia": ["#0d5eaf", "#ffffff", "#0d5eaf"],
+      "Georgia": ["#ffffff", "#ff0000", "#ffffff"]
+    };
+
+    const MOUNTAIN_GUIDE = {
+      "Aneto": {
+        comidas: ["Civet de jabalí de Benasque", "Chiretas y mostillo aragonés", "Ternasco de Aragón al horno"],
+        visitar: ["Benasque y Llanos del Hospital", "Valle de Estós y Cascada de Gorgutes", "Baños de Benasque"]
+      },
+      "Monte Perdido": {
+        comidas: ["Migas del Sobrarbe con uva y huevo", "Trucha del río Ara a la navarra", "Queso de Radiquero y vino del Somontano"],
+        visitar: ["Torla-Ordesa y mirador de Calcilarruego", "Cola de Caballo (Valle de Ordesa)", "Aínsa (casco medieval)"]
+      },
+      "Gran Bachimala & Punta del Sabre": {
+        comidas: ["Longaniza de Graus a la brasa", "Cordero del Valle de Chistau", "Tortetas y crespillos pirenaicos"],
+        visitar: ["Plan, San Juan de Plan y Gistaín (Valle de Chistau)", "Ibón de Plan (Basa de la Mora)", "Bielsa y el Valle de Pineta"]
+      },
+      "Posets (Llardana)": {
+        comidas: ["Boliches del Sobrarbe con oreja", "Ternasco de Aragón con patatas a lo pobre", "Pastillo de calabaza de Benasque"],
+        visitar: ["Eriste y su embalse", "Cascada de Espigantosa", "Sahún y Anciles"]
+      },
+      "Peña Telera": {
+        comidas: ["Migas tensinas con longaniza", "Ternasco del Valle de Tena", "Quesos de Biescas y pacharán casero"],
+        visitar: ["Piedrafita de Jaca e Ibón de Piedrafita", "Tramacastilla de Tena y Sallent de Gállego", "Balneario de Panticosa"]
+      },
+      "Teide": {
+        comidas: ["Papas arrugadas con mojo rojo y verde", "Gofio escaldado y queso asado con miel", "Carne de cabra estofada o cherne fresco"],
+        visitar: ["La Orotava (Casas de los Balcones)", "San Cristóbal de La Laguna (Patrimonio UNESCO)", "Acantilados de Los Gigantes y Masca"]
+      },
+      "Mulhacén": {
+        comidas: ["Plato alpujarreño (lomo, morcilla, huevo y patatas)", "Jamón curado de Trevélez", "Piononos de Santa Fe"],
+        visitar: ["Pampaneira, Bubión y Capileira (Barranco de Poqueira)", "La Alhambra y el Albaicín (Granada)", "Trevélez (pueblo más alto de la Alpujarra)"]
+      },
+      "Veleta": {
+        comidas: ["Olla de San Antón granadina", "Habas con jamón de la Alpujarra", "Torta real y piononos de Santa Fe"],
+        visitar: ["Pradollano y Hoya de la Mora", "Mirador de San Nicolás (Granada)", "Güéjar Sierra y Vereda de la Estrella"]
+      },
+      "Torrecerredo": {
+        comidas: ["Fabada asturiana y cachopo de ternera", "Queso de Cabrales y Gamoneu", "Sidra natural escanciada"],
+        visitar: ["Arenas de Cabrales y Poncebos", "Ruta del Cares y aldea de Bulnes", "Lagos de Covadonga"]
+      },
+      "Naranjo de Bulnes (Picu Urriellu)": {
+        comidas: ["Queso Cabrales con dulce de manzana", "Fabes con almejas o jabalí", "Tarta de queso asturiana y sidra"],
+        visitar: ["Sotres y Collado Pandébano", "Funicular subterráneo de Bulnes", "Potes y el Desfiladero de la Hermida"]
+      },
+      "Almanzor": {
+        comidas: ["Chuletón de Ávila a la brasa", "Patatas revolconas con torreznos", "Judías del Barco de Ávila"],
+        visitar: ["Hoyos del Espino y Plataforma de Gredos", "Arenas de San Pedro y Cuevas del Águila", "Muralla medieval de Ávila"]
+      },
+      "Peñalara": {
+        comidas: ["Judiones de La Granja de San Ildefonso", "Cochinillo asado segoviano", "Sopa castellana y ponche segoviano"],
+        visitar: ["Real Sitio de La Granja de San Ildefonso", "Monasterio de El Paular (Rascafría)", "Acueducto de Segovia"]
+      },
+      "La Maliciosa": {
+        comidas: ["Cocido madrileño serrano", "Carne de la Sierra de Guadarrama", "Torreznos y setas de temporada"],
+        visitar: ["Navacerrada y Valle de la Barranca", "Manzanares el Real y Castillo de los Mendoza", "La Pedriza"]
+      },
+      "La Peñota": {
+        comidas: ["Judiones de la sierra con chorizo", "Entrecot de ternera de Guadarrama", "Rosquillas y dulces de Cercedilla"],
+        visitar: ["Cercedilla y Valle de la Fuenfría", "Calzada romana de la Fuenfría", "San Lorenzo de El Escorial"]
+      },
+      "Moncayo": {
+        comidas: ["Migas del Moncayo con uvas", "Rancho aragonés y ternasco", "Vinos DO Campo de Borja y aceite de Magallón"],
+        visitar: ["Monasterio cisterciense de Veruela", "Catedral de Tarazona", "Trasmoz y el Hayedo del Moncayo"]
+      },
+      "Pico del Lobo": {
+        comidas: ["Cordero lechal asado en horno de leña", "Sopas de ajo y migas serranas", "Miel de la Alcarria / Sierra Norte"],
+        visitar: ["Riaza y Hayedo de Montejo", "Ayllón (casco histórico)", "Pueblos negros de Guadalajara (Majaelrayo)"]
+      },
+      "Mont Blanc": {
+        comidas: ["Fondue savoyarde (Comté, Beaufort, Emmental)", "Tartiflette con queso Reblochon", "Diots al vino blanco y tarta de arándanos"],
+        visitar: ["Chamonix y teleférico Aiguille du Midi", "Mer de Glace (tren de Montenvers)", "Courmayeur (lado italiano)"]
+      },
+      "Cervino": {
+        comidas: ["Raclette del Valais (AOP)", "Rösti suizo con huevo y bacon", "Cholera (pastel tradicional del Valais)"],
+        visitar: ["Zermatt (pueblo sin coches)", "Tren cremallera de Gornergrat", "Garganta del Gorner"]
+      },
+      "Monte Rosa": {
+        comidas: ["Polenta concia piamontesa con fontina", "Fondue y carne seca del Valais", "Risotto al Barolo"],
+        visitar: ["Alagna Valsesia y Gressoney", "Zermatt y Rotenboden", "Lago de Como o Lago Maggiore"]
+      },
+      "Jungfrau": {
+        comidas: ["Älplermagronen (macarrones alpinos con manzana)", "Zürcher Geschnetzeltes y rösti", "Chocolate artesanal de Interlaken"],
+        visitar: ["Grindelwald y Lauterbrunnen (valle de 72 cascadas)", "Jungfraujoch (Top of Europe)", "Interlaken y Lago de Brienz"]
+      },
+      "Eiger": {
+        comidas: ["Fondue moitié-moitié suiza", "Salchicha Bratwurst con rösti", "Meringue de Meiringen con nata"],
+        visitar: ["Grindelwald First (pasarela Cliff Walk)", "Wengen y Kleine Scheidegg", "Cascadas de Trümmelbach"]
+      },
+      "Gran Paradiso": {
+        comidas: ["Fontina DOP y polenta del Valle de Aosta", "Carbonada valdostana", "Mocetta (cecina alpina) y miel"],
+        visitar: ["Aosta (teatro romano y murallas)", "Fuerte de Bard y Castillo de Fénis", "Val di Cogne y cascadas de Lillaz"]
+      },
+      "Grandes Jorasses": {
+        comidas: ["Seupa à la vapelenentse (sopa de col y fontina)", "Tartiflette de Alta Saboya", "Lardo di Arnad con castañas y miel"],
+        visitar: ["Courmayeur y Val Ferret", "Skyway Monte Bianco", "Chamonix-Mont-Blanc"]
+      },
+      "Piz Bernina": {
+        comidas: ["Pizzoccheri (tallarines de trigo sarraceno con col)", "Capuns de los Grisones", "Nusstorte (tarta de nueces de la Engadina)"],
+        visitar: ["St. Moritz y Pontresina", "Tren Bernina Express (Patrimonio UNESCO)", "Glaciar de Morteratsch"]
+      },
+      "Grossglockner": {
+        comidas: ["Kaiserschmarrn (tortita caramelizada tirolesa)", "Wiener Schnitzel y Tiroler Gröstl", "Apfelstrudel caliente con vainilla"],
+        visitar: ["Carretera alpina de Grossglockner", "Heiligenblut y Kals am Grossglockner", "Zell am See"]
+      },
+      "Everest": {
+        comidas: ["Dal Bhat (arroz, lentejas y curry)", "Momos tibetanos al vapor", "Sopa Sherpa (Thukpa) y té con mantequilla de yak"],
+        visitar: ["Namche Bazaar (capital sherpa)", "Monasterio budista de Tengboche", "Katmandú (estupas de Boudhanath y Swayambhunath)"]
+      },
+      "Aconcagua": {
+        comidas: ["Asado argentino y vacío a la parrilla", "Empanadas mendocinas al horno de barro", "Vino Malbec de altura"],
+        visitar: ["Mendoza y bodegas del Valle de Uco", "Puente del Inca y Horcones", "Potrerillos y Parque General San Martín"]
+      },
+      "Ojos del Salado": {
+        comidas: ["Pastel de choclo y empanadas de pino", "Cazuela de vacuno o cordero", "Pisco sour del Valle de Copiapó"],
+        visitar: ["Laguna Verde y termas naturales", "Copiapó y Desierto Florido", "Bahía Inglesa"]
+      },
+      "Huascarán": {
+        comidas: ["Ceviche peruano y pachamanca ancashina", "Lomo saltado y picante de cuy", "Mate de coca y chicha morada"],
+        visitar: ["Huaraz y Laguna 69", "Lagunas de Llanganuco", "Chavín de Huántar"]
+      },
+      "Alpamayo": {
+        comidas: ["Pachamanca a la tierra", "Llunca de gallina (sopa de trigo)", "Trucha frita de la Cordillera Blanca"],
+        visitar: ["Caraz y Quebrada Santa Cruz", "Cañón del Pato", "Laguna Parón"]
+      },
+      "Chimborazo": {
+        comidas: ["Hornado riobambeño con llapingachos", "Locro de papa con queso y aguacate", "Canelazo caliente"],
+        visitar: ["Riobamba y tren Nariz del Diablo", "Baños de Agua Santa", "Reserva de Fauna Chimborazo"]
+      },
+      "Cotopaxi": {
+        comidas: ["Chugchucaras de Latacunga", "Fritada ecuatoriana con mote", "Helados de paila artesanales"],
+        visitar: ["Quito (Centro Histórico UNESCO)", "Laguna de Limpiopungo", "Cráter y laguna de Quilotoa"]
+      },
+      "Nevado Sajama": {
+        comidas: ["Charque de llama con mote y huevo", "Kalapurka (sopa con piedra volcánica)", "Api con pastel boliviano"],
+        visitar: ["Parque Nacional Sajama y aguas termales", "Salar de Uyuni", "La Paz y Valle de la Luna"]
+      },
+      "Illimani": {
+        comidas: ["Salteñas paceñas y plato paceño", "Thimpu de cordero con chuño", "Sajta de pollo picante"],
+        visitar: ["La Paz (Mi Teleférico)", "Tiwanaku (sitio arqueológico)", "Lago Titicaca y Copacabana"]
+      },
+      "Volcán Tajumulco": {
+        comidas: ["Pepián de pollo o res", "Kak'ik (caldo tradicional de pavo)", "Tamales colorados y café de altura"],
+        visitar: ["Quetzaltenango (Xela) y Fuentes Georginas", "San Marcos", "Lago de Atitlán"]
+      },
+      "Volcán Acatenango": {
+        comidas: ["Jocón y pepián guatemalteco", "Chuchitos con salsa de tomate", "Rellenitos de plátano y chocolate artesanal"],
+        visitar: ["Antigua Guatemala (Patrimonio UNESCO)", "Vistas nocturnas del Volcán de Fuego", "Mercado de Chichicastenango"]
+      },
+      "Cerro Chirripó": {
+        comidas: ["Gallo pinto y casado costarricense", "Olla de carne y tamales", "Café de altura de Tarrazú / Pérez Zeledón"],
+        visitar: ["San Gerardo de Rivas y termales", "Los Crestones (PN Chirripó)", "Parque Nacional Marino Ballena (Uvita)"]
+      },
+      "Volcán Barú": {
+        comidas: ["Sancocho panameño de gallina", "Trucha arcoíris de Boquete", "Café Geisha de Boquete"],
+        visitar: ["Boquete y Sendero de los Quetzales", "David y Golfo de Chiriquí", "Bocas del Toro"]
+      },
+      "Volcán Irazú": {
+        comidas: ["Casado tradicional de Cartago", "Chifrijo y patacones", "Agua dulce (caña) con tortillas de queso"],
+        visitar: ["Cartago (Basílica de los Ángeles)", "Ruinas de Ujarrás y Valle de Orosi", "San José (Teatro Nacional)"]
+      },
+      "Pico de Orizaba": {
+        comidas: ["Mole poblano y chiles en nogada", "Tacos al pastor y memelas", "Café de altura de Veracruz / Córdoba"],
+        visitar: ["Puebla (centro colonial)", "Orizaba (Teleférico del Cerro del Borrego)", "Tlachichuca"]
+      },
+      "Mount Rainier": {
+        comidas: ["Salmón del Pacífico ahumado", "Clam chowder en pan de masa madre", "Café de especialidad de Seattle"],
+        visitar: ["Seattle (Pike Place Market y Space Needle)", "Paradise Visitor Center", "Cascadas de Narada y Myrtle"]
+      },
+      "Denali": {
+        comidas: ["Cangrejo real de Alaska", "Salmón salvaje y hamburguesa de reno", "Tarta de arándanos silvestres"],
+        visitar: ["Talkeetna (pueblo de aviadores)", "Parque Nacional Denali", "Anchorage"]
+      },
+      "Mount Logan": {
+        comidas: ["Trucha del Yukón y carne de bisonte", "Sourdough pancakes (masa madre)", "Cerveza artesanal de Whitehorse"],
+        visitar: ["Whitehorse y el río Yukón", "Parque Nacional Kluane", "Lago Emerald y Carcross"]
+      },
+      "Fitz Roy": {
+        comidas: ["Cordero patagónico al asador", "Trucha patagónica a la plancha", "Dulce de calafate y cerveza artesanal"],
+        visitar: ["El Chaltén y Laguna de los Tres", "El Calafate y Glaciar Perito Moreno", "Glaciar Viedma"]
+      },
+      "Volcán Villarrica": {
+        comidas: ["Curanto al hoyo y pastel de choclo", "Salmón y trucha de la Araucanía", "Piñones mapuches y kuchen alemán"],
+        visitar: ["Pucón y Lago Villarrica", "Termas Geométricas de Coñaripe", "Parque Nacional Huerquehue"]
+      },
+      "Kilimanjaro": {
+        comidas: ["Ugali con nyama choma (carne a la brasa)", "Pilau especiado y plátanos fritos", "Café arábigo de las laderas del Kilimanjaro"],
+        visitar: ["Moshi y cascadas de Materuni", "Parque Nacional de Arusha y Ngorongoro", "Parque Nacional Serengueti"]
+      },
+      "Monte Meru": {
+        comidas: ["Nyama choma de cabra o ternera", "Chipsi mayai (tortilla de patatas tanzana)", "Té chai especiado"],
+        visitar: ["Arusha (capital del safari)", "Lago Momella (flamencos y jirafas)", "Cráter del Ngorongoro"]
+      },
+      "Monte Kenia": {
+        comidas: ["Nyama choma con kachumbari", "Sukuma wiki y chapati keniano", "Té negro de las tierras altas"],
+        visitar: ["Nanyuki y reserva Ol Pejeta", "Nairobi (Parque Nacional Nairobi)", "Lago Nakuru"]
+      },
+      "Ras Dashen": {
+        comidas: ["Injera con doro wat (pollo especiado)", "Tibs de cordero y shiro (puré de garbanzos)", "Ceremonia del café etíope"],
+        visitar: ["Gondar (castillos reales Fasil Ghebbi)", "Parque Nacional de las Montañas Simien", "Lalibela (iglesias excavadas en roca)"]
+      },
+      "Monte Stanley": {
+        comidas: ["Rolex ugandés (chapati con huevo y verduras)", "Matooke (plátano verde al vapor)", "Tilapia a la brasa del lago"],
+        visitar: ["Kasese y Parque Nacional Queen Elizabeth", "Fort Portal", "Kampala y bosque de Bwindi"]
+      },
+      "Monte Elgon": {
+        comidas: ["Malewa (brotes de bambú ahumados)", "Matooke con salsa de cacahuete", "Café Bugisu de altura"],
+        visitar: ["Cascadas Sipi Falls", "Mbale y Budadiri", "Parque Nacional Monte Elgon"]
+      },
+      "Toubkal": {
+        comidas: ["Tajine de cordero con ciruelas y almendras", "Cuscús bereber de los viernes", "Té a la menta con pan rghaif"],
+        visitar: ["Aldea de Imlil y valles bereberes", "Marrakech (Jemaa el-Fna y Jardín Majorelle)", "Aït Ben Haddou"]
+      },
+      "Jebel M'Goun": {
+        comidas: ["Tajine bereber con limón encurtido", "Sopa harira y dátiles del Atlas", "Pan tafarnout hecho en horno de barro"],
+        visitar: ["Valle Feliz de Aït Bouguemez", "Cascadas de Ouzoud", "Gargantas del Dades y Todra"]
+      },
+      "Monte Camerún": {
+        comidas: ["Ndolé (hojas amargas con cacahuete y gambas)", "Achu soup y plátano maduro", "Pescado asado braisé de la costa"],
+        visitar: ["Buea y plantaciones de té de Tole", "Playas volcánicas de Limbe", "Duala"]
+      },
+      "Fuji": {
+        comidas: ["Hōtō udon (fideos gruesos con calabaza)", "Ramen caliente y onigiri", "Dulces de matcha y té verde de Shizuoka"],
+        visitar: ["Lago Kawaguchiko y Pagoda Chureito", "Hakone y sus onsen volcánicos", "Tokio (Shinjuku y Shibuya)"]
+      },
+      "Ben Nevis": {
+        comidas: ["Haggis con neeps and tatties", "Cullen skink (sopa de abadejo ahumado)", "Salmón escocés y whisky de malta"],
+        visitar: ["Fort William y viaducto de Glenfinnan", "Glencoe (valle glaciar)", "Inverness y Lago Ness"]
+      },
+      "Monte Olimpo (Mytikas)": {
+        comidas: ["Moussaka y souvlaki griego", "Ensalada Horiatiki con queso feta y aceite", "Yogur griego con miel y nueces"],
+        visitar: ["Litochoro y garganta del río Enipeas", "Sitio arqueológico de Dion", "Tesalónica y Castillo de Platamonas"]
+      },
+      "Monte Kazbek": {
+        comidas: ["Khinkali (empanadillas con caldo y carne)", "Khachapuri adjaruli (pan con queso y huevo)", "Salsa tkemali y vino qvevri georgiano"],
+        visitar: ["Iglesia de la Trinidad de Gergeti", "Stepantsminda (Kazbegi)", "Tiflis (baños de azufre y fortaleza Narikala)"]
+      }
+    };
+
+    const REGIONAL_GUIDE = {};
+    const TRAILHEADS_REFUGES = {
+      "Aneto": { start: "La Besurta (1.900 m)", refuge: "Refugio de La Renclusa (2.140 m)" },
+      "Monte Perdido": { start: "Pradera de Ordesa (1.320 m)", refuge: "Refugio de Góriz (2.200 m)" },
+      "Gran Bachimala & Punta del Sabre": { start: "Refugio de Viadós (1.760 m)", refuge: "Refugio de Viadós (1.760 m)" },
+      "Posets (Llardana)": { start: "Parking de Espigantosa (1.500 m)", refuge: "Refugio Ángel Orús (2.150 m)" },
+      "Mont Blanc": { start: "Nid d'Aigle (2.372 m)", refuge: "Refuge du Goûter (3.835 m)" },
+      "Cervino": { start: "Schwarzsee (2.583 m)", refuge: "Hörnlihütte (3.260 m)" },
+      "Everest": { start: "Lukla (2.860 m)", refuge: "Campo Base Everest (5.364 m)" },
+      "Teide": { start: "Montaña Blanca (2.350 m)", refuge: "Refugio de Altavista (3.260 m)" },
+      "Mulhacén": { start: "Hoya del Portillo / Capileira", refuge: "Refugio de Poqueira (2.500 m)" },
+      "Almanzor": { start: "Plataforma de Gredos (1.770 m)", refuge: "Refugio Laguna Grande (1.950 m)" },
+      "Torrecerredo": { start: "Poncebos / Pandébano", refuge: "Refugio Jou de los Cabrones (2.034 m)" },
+      "Naranjo de Bulnes (Picu Urriellu)": { start: "Collado Pandébano (1.212 m)", refuge: "Refugio Vega de Urriellu (1.960 m)" },
+      "Monte Olimpo (Mytikas)": { start: "Prionia (1.100 m)", refuge: "Refugio Spilios Agapitos (2.100 m)" },
+      "Monte Kazbek": { start: "Iglesia de Gergeti (2.170 m)", refuge: "Bethlemi Hut (3.653 m)" }
+    };
+    const ROUTE_APPROACHES = {
+      "Gran Bachimala & Punta del Sabre": 2.4,
+      "Aneto": 1.6,
+      "Monte Perdido": 1.1,
+      "Mont Blanc": 0.9,
+      "Cervino": 0.6,
+      "Everest": 1.4
+    };
+    const RESCUE_BY_COUNTRY = {
+      "España": "112 / GREIM",
+      "Francia / Italia": "112 / PGHM",
+      "Suiza / Italia": "1414 (REGA) / 112",
+      "Suiza": "1414 (REGA)",
+      "Italia": "112 / CNSAS",
+      "Austria": "140 / 112",
+      "Reino Unido": "999 / Mountain Rescue",
+      "Grecia": "112",
+      "Georgia": "112",
+      "EE. UU.": "911",
+      "Canadá": "911",
+      "Argentina": "911 / 105",
+      "Chile": "133 / Socorro Andino",
+      "Chile / Argentina": "133 / 911",
+      "Perú": "105",
+      "Ecuador": "911",
+      "Bolivia": "110",
+      "México": "911",
+      "Guatemala": "122 / 123",
+      "Costa Rica": "911",
+      "Panamá": "911",
+      "Nepal / China": "100 / 110",
+      "Japón": "110 / 119",
+      "Marruecos": "15 / 19"
+    };
+    const AVALANCHE_LINKS = {
+      "España": "https://www.aemet.es/es/eltiempo/prediccion/montana",
+      "Francia / Italia": "https://meteofrance.com/meteo-montagne",
+      "Suiza / Italia": "https://www.slf.ch/en/avalanche-bulletin-and-snow-situation.html",
+      "Suiza": "https://www.slf.ch/en/avalanche-bulletin-and-snow-situation.html",
+      "Italia": "https://aineva.it/",
+      "Austria": "https://lawinen.report/",
+      "EE. UU.": "https://avalanche.org/",
+      "Canadá": "https://avalanche.ca/"
+    };
+    const AGENCY_LINKS = {};
+    const OFFICIAL_ROUTE_LINKS = {};
+
+    function getRegionalGuide(m) {
+      if (MOUNTAIN_GUIDE[m.name]) return MOUNTAIN_GUIDE[m.name];
+      if (REGIONAL_GUIDE[m.range]) return REGIONAL_GUIDE[m.range];
+      if (m.country === 'España') {
+        return {
+          comidas: ["Gastronomía tradicional de montaña local", "Embutidos curados y quesos artesanos", "Caldo caliente y dulces típicos de la comarca"],
+          visitar: ["Cascos históricos cercanos a la ruta", "Miradores y parques naturales del entorno", "Refugios y pueblos de piedra de la zona"]
+        };
+      }
+      return {
+        comidas: ["Platos típicos energéticos de la región", "Sopas calientes y panes locales de montaña", "Infusiones y cafés/tés tradicionales"],
+        visitar: [`Capital o pueblo base de acceso a ${m.name}`, `Miradores naturales de ${m.range}`, "Museos de alpinismo y parques nacionales cercanos"]
+      };
+    }
+
+    function openDossierModal(m) {
+      if (!m) return;
+      document.getElementById('dos-country').textContent = m.country;
+      document.getElementById('dos-name').textContent = m.name;
+      document.getElementById('dos-range').textContent = `${m.range} · ${m.lat.toFixed(4)}°, ${m.lon.toFixed(4)}°`;
+      document.getElementById('dos-elev').textContent = fmtElev(m.elev);
+      document.getElementById('dos-gain').textContent = fmtElev(m.gain);
+      document.getElementById('dos-dist').textContent = fmtDist(m.dist);
+      document.getElementById('dos-climb').textContent = m.climb;
+      document.getElementById('dos-route').textContent = `Ruta: ${m.route}`;
+      document.getElementById('dos-access').textContent = m.access || '';
+      const tr = TRAILHEADS_REFUGES[m.name];
+      document.getElementById('dos-start').textContent = tr?.start ? `🚩 Inicio: ${tr.start}` : '';
+      document.getElementById('dos-refuge').textContent = tr?.refuge ? `🛖 Refugio: ${tr.refuge}` : '';
+      document.getElementById('dos-cost').textContent = m.cost ? `Presupuesto aprox.: ${m.cost}` : '';
+
+      const heroImg = document.getElementById('d-hero-img');
+      const dosPhoto = document.getElementById('dos-photo');
+      if (dosPhoto) {
+        dosPhoto.src = wikiPhotoCache[m.name] || (heroImg && heroImg.src ? heroImg.src : makePeakPlaceholderDataUrl(m));
+        dosPhoto.onerror = () => { dosPhoto.src = makePeakPlaceholderDataUrl(m); };
+      }
+
+      const dLat = 0.08, dLon = 0.11;
+      const bbox = `${(m.lon - dLon).toFixed(4)}%2C${(m.lat - dLat).toFixed(4)}%2C${(m.lon + dLon).toFixed(4)}%2C${(m.lat + dLat).toFixed(4)}`;
+      const dosMap = document.getElementById('dos-map');
+      if (dosMap) {
+        dosMap.src = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${m.lat.toFixed(5)}%2C${m.lon.toFixed(5)}`;
+      }
+
+      const guide = getRegionalGuide(m);
+      document.getElementById('dos-food').innerHTML = guide.comidas.map((c) => `<li>${c}</li>`).join('');
+      document.getElementById('dos-visit').innerHTML = guide.visitar.map((v) => `<li>${v}</li>`).join('');
+
+      const off = OFFICIAL_ROUTE_LINKS[m.name];
+      const dosRouteLink = document.getElementById('dos-route-link');
+      if (dosRouteLink) {
+        dosRouteLink.href = (off && /^https:\/\//i.test(off.url))
+          ? off.url
+          : `https://www.summitpost.org/object_list.php?object_type=1&object_name=${encodeURIComponent(m.name)}`;
+        dosRouteLink.textContent = off ? `🗺️ ${off.label} ↗` : '🗺️ Ruta oficial ↗';
+      }
+      const ag = AGENCY_LINKS[m.name];
+      const dosAgLink = document.getElementById('dos-agency-link');
+      if (dosAgLink) {
+        if (ag && /^https:\/\//i.test(ag.url)) {
+          dosAgLink.href = ag.url;
+          dosAgLink.textContent = `🧗 ${ag.label} ↗`;
+          dosAgLink.classList.remove('hidden');
+        } else {
+          dosAgLink.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('dossier-modal').classList.remove('hidden');
+    }
+
+    const wikiPhotoCache = {};
+    const WIKI_TITLES = {
+      "Gran Bachimala & Punta del Sabre": "Gran Bachimala",
+      "Monte Olimpo (Mytikas)": "Mount Olympus",
+      "Monte Kazbek": "Mount Kazbek",
+      "Cervino": "Matterhorn",
+      "Monte Rosa": "Monte Rosa",
+      "Monte Stanley": "Mount Stanley",
+      "Monte Meru": "Mount Meru (Tanzania)",
+      "Monte Elgon": "Mount Elgon",
+      "Jebel M'Goun": "M'Goun",
+      "Monte Camerún": "Mount Cameroon",
+      "Volcán Tajumulco": "Volcán Tajumulco",
+      "Volcán Acatenango": "Acatenango",
+      "Cerro Chirripó": "Cerro Chirripó",
+      "Volcán Barú": "Volcán Barú",
+      "Volcán Irazú": "Irazú Volcano",
+      "Nevado Sajama": "Nevado Sajama",
+      "Volcán Villarrica": "Villarrica (volcano)",
+      "Pico del Lobo": "Pico del Lobo",
+      "La Maliciosa": "La Maliciosa",
+      "La Peñota": "La Peñota",
+      "Ojos del Salado": "Ojos del Salado",
+      "Huascarán": "Huascarán",
+      "Alpamayo": "Alpamayo",
+      "Pico de Orizaba": "Pico de Orizaba",
+      "Mount Rainier": "Mount Rainier",
+      "Mount Logan": "Mount Logan",
+      "Fitz Roy": "Fitz Roy"
+    };
+
+    const FALLBACK_PHOTOS = {
+      "Monte Olimpo (Mytikas)": "https://commons.wikimedia.org/wiki/Special:FilePath/Mytikas.jpg?width=800"
+    };
+
+    function makePeakPlaceholderDataUrl(m) {
+      const safeName = (m.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const safeRange = `${m.range || ''} · ${m.country || ''}`.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="320" viewBox="0 0 800 320">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient></defs>
+        <rect width="800" height="320" fill="url(#g)"/>
+        <polygon points="0,320 210,140 360,250 510,95 690,235 800,170 800,320" fill="#334155" opacity="0.65"/>
+        <polygon points="510,95 452,162 568,162" fill="#e2e8f0" opacity="0.85"/>
+        <text x="36" y="252" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="30" font-weight="700">${safeName}</text>
+        <text x="36" y="286" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="18">${safeRange} · ${m.elev} m</text>
+      </svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
+    async function fetchWithTimeout(url, ms = 4000) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+      try {
+        return await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      } finally {
+        if (t) clearTimeout(t);
+      }
+    }
+
+    async function loadMountainPhoto(m) {
+      const wrap = document.getElementById('d-hero-wrap');
+      const img = document.getElementById('d-hero-img');
+      if (!wrap || !img) return;
+      const placeholder = makePeakPlaceholderDataUrl(m);
+      img.onerror = () => {
+        if (FALLBACK_PHOTOS[m.name] && img.src !== FALLBACK_PHOTOS[m.name]) {
+          img.src = FALLBACK_PHOTOS[m.name];
+        } else if (img.src !== placeholder) {
+          img.src = placeholder;
+        }
+      };
+      if (wikiPhotoCache[m.name] !== undefined) {
+        img.src = wikiPhotoCache[m.name] || placeholder;
+        img.alt = m.name;
+        wrap.classList.remove('hidden');
+        return;
+      }
+      img.src = placeholder;
+      img.alt = m.name;
+      wrap.classList.remove('hidden');
+      const tryLang = async (lang, title) => {
+        try {
+          const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+          const res = await fetchWithTimeout(url);
+          if (!res.ok) return null;
+          const data = await res.json();
+          return (data.thumbnail && data.thumbnail.source) ? data.thumbnail.source : (data.originalimage ? data.originalimage.source : null);
+        } catch (_) {
+          return null;
+        }
+      };
+      const tryCommons = async (query) => {
+        try {
+          const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&gsrlimit=1&prop=imageinfo&iiprop=url&iiurlwidth=800&format=json&origin=*`;
+          const res = await fetchWithTimeout(url);
+          if (!res.ok) return null;
+          const data = await res.json();
+          const pages = data?.query?.pages;
+          if (!pages) return null;
+          const first = Object.values(pages)[0];
+          const info = first?.imageinfo?.[0];
+          return info?.thumburl || info?.url || null;
+        } catch (_) {
+          return null;
+        }
+      };
+      const altTitle = WIKI_TITLES[m.name] || m.name;
+      const photo =
+        (await tryLang('es', m.name)) ||
+        (await tryLang('es', altTitle)) ||
+        (await tryLang('en', altTitle)) ||
+        (await tryLang('en', m.name)) ||
+        (await tryCommons(`${altTitle} mountain`)) ||
+        FALLBACK_PHOTOS[m.name] ||
+        null;
+      wikiPhotoCache[m.name] = photo;
+      if (currentMountain === m && photo) {
+        img.src = photo;
+        img.alt = m.name;
+        wrap.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 3. ESTADO GLOBAL, UTILIDADES Y ESCENA THREE.JS
+    // =========================================================================
+    const GLOBE_R = 68;
+    const TERRAIN_SIZE = 110;
+    const TERRAIN_SEGS = 128;
+
+    let mode = 'globe';
+    let currentMountain = null;
+    let comparePeak = null;
+    let unitSystem = 'metric';
+    let currentLang = 'es';
+    let spainOnly = false;
+    let showContours = false;
+    let contourGroup = null;
+    let nearbyGroup = null;
+    let activeRoutePts = [];
+    let globeAutoRotate = true;
+    let localMesh = null;
+    let routeGroup = null;
+    let gpxGroup = null;
+    let weatherParticles = null;
+    let activeRouteCurve = null;
+    let isFlyingRoute = false;
+    let flyProgress = 0;
+    let localYaw = 0;
+    let localPitch = 0.5;
+    let localDist = 104;
+    let localLookY = 12;
+    // Objetivos suaves para inercia de cámara y transición de entrada
+    let targetLocalYaw = 0;
+    let targetLocalPitch = 0.5;
+    let targetLocalDist = 104;
+    let targetGlobeRotX = 0;
+    let targetGlobeRotY = 0;
+    let targetGlobeZ = 210;
+    let activeLayer = 'sat';
+    let lastWeather = { temp: 0, wind: 0, iso: 0, code: 0, windchill: 0 };
+    let lastDemGrid = null;
+    let climbed = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem('atlas3d_climbed') || '[]');
+      if (Array.isArray(saved)) climbed = new Set(saved);
+    } catch (_) {}
+    let peakNotes = {};
+    try {
+      const savedNotes = JSON.parse(localStorage.getItem('atlas3d_notes') || '{}');
+      if (savedNotes && typeof savedNotes === 'object') peakNotes = savedNotes;
+    } catch (_) {}
+    let activeClimbFilter = '';
+    function fmtElev(m) {
+      return unitSystem === 'imperial' ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
+    }
+    function fmtDist(km) {
+      return unitSystem === 'imperial' ? `${(km * 0.621371).toFixed(1)} mi` : `${km} km`;
+    }
+    function fmtTemp(c) {
+      return unitSystem === 'imperial' ? `${Math.round(c * 9 / 5 + 32)} °F` : `${Math.round(c)} °C`;
+    }
+    function fmtWind(kmh) {
+      return unitSystem === 'imperial' ? `${Math.round(kmh * 0.621371)} mph` : `${Math.round(kmh)} km/h`;
+    }
+    function calcWindchill(t, w) {
+      if (t <= 10 && w > 4.8) {
+        return Math.round(13.12 + 0.6215 * t - 11.37 * Math.pow(w, 0.16) + 0.3965 * t * Math.pow(w, 0.16));
+      }
+      return Math.round(t);
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+    function updateHeaderStats() {
+      const el = document.getElementById('header-stats');
+      if (!el) return;
+      const list = spainOnly ? MOUNTAINS.filter((m) => m.country === 'España') : MOUNTAINS;
+      const done = list.filter((m) => climbed.has(m.name)).length;
+      el.textContent = spainOnly
+        ? `España · ${list.length} cumbres · ${done} completadas`
+        : `${list.length} cumbres · ${done} completadas`;
+    }
+
+    function toggleSpainMode(forceState) {
+      spainOnly = typeof forceState === 'boolean' ? forceState : !spainOnly;
+      const btn = document.getElementById('btn-spain-mode');
+      if (btn) {
+        btn.classList.toggle('bg-amber-600', spainOnly);
+        btn.classList.toggle('border-amber-400', spainOnly);
+        btn.textContent = spainOnly ? '🌍 Mundo' : '🇪🇸 España';
+      }
+      pins.forEach((p) => {
+        const m = p.userData?.mountain;
+        if (!m) return;
+        p.visible = !spainOnly || m.country === 'España';
+      });
+      if (spainOnly && mode === 'globe') {
+        globeAutoRotate = false;
+        const btnSpin = document.getElementById('btn-toggle-spin');
+        if (btnSpin) btnSpin.textContent = '▶ Girar';
+        // Enfoca la cámara sobre la Península Ibérica
+        targetGlobeRotX = 0.68;
+        targetGlobeRotY = -1.52;
+        targetGlobeZ = 122;
+        showToast('Modo España: solo cumbres nacionales');
+      } else if (!spainOnly && mode === 'globe') {
+        targetGlobeZ = 210;
+        showToast('Modo Mundo: todas las cumbres visibles');
+      }
+      updateHeaderStats();
+      renderSearchMatches();
+    }
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x040812);
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 1200);
+    camera.position.set(0, 0, 210);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.domElement.style.cursor = 'grab';
+    container.appendChild(renderer.domElement);
+
+    const ambLight = new THREE.AmbientLight(0xdbeafe, 0.72);
+    scene.add(ambLight);
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.45);
+    scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+    sunLight.position.set(120, 140, 80);
+    scene.add(sunLight);
+
+    const globeGroup = new THREE.Group();
+    scene.add(globeGroup);
+    const localGroup = new THREE.Group();
+    localGroup.visible = false;
+    scene.add(localGroup);
+
+    // Campo sutil de estrellas en el fondo del globo
+    const starPositions = new Float32Array(700 * 3);
+    for (let i = 0; i < 700; i++) {
+      const r = 340 + Math.random() * 260;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = r * Math.cos(phi);
+      starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starsMesh = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: 0xe2e8f0, size: 1.15, transparent: true, opacity: 0.72 })
+    );
+    scene.add(starsMesh);
+
+    const I18N = {
+      es: {
+        search: 'Buscar cumbre o país...',
+        back: '← Globo',
+        pause: '⏸ Pausar',
+        spin: '▶ Girar',
+        sat: 'Satélite',
+        topo: 'Topo',
+        slope: 'Aludes',
+        contours: '≡ Curvas',
+        fly: '▶ Recorrer ruta',
+        stopFly: '■ Detener vuelo',
+        mark: '☆ Marcar subida',
+        marked: '★ Subida completada',
+        compare: '⚖️ Comparar',
+        loadGpx: '📂 Cargar .gpx',
+        exportGpx: '⬇ Exportar ruta a .gpx',
+        briefing: '🖨️ Exportar Briefing de Cordada',
+        lblElev: 'Altitud',
+        lblGain: 'Desnivel +',
+        lblDist: 'Distancia',
+        lblProfile: 'Perfil topográfico de la ruta',
+        lblMeteo: 'Meteo en vivo & Seguridad',
+        lblAccessTitle: 'Cómo llegar y presupuesto estimado',
+        lblChecklistTitle: 'Checklist de equipo inteligente',
+        avalancheLink: 'Boletín aludes ↗',
+        isoPrefix: 'Isoterma 0 °C',
+        startPrefix: '🚩 Inicio',
+        refugePrefix: '🛖 Refugio',
+        budgetPrefix: 'Presupuesto aprox.',
+        tempLabel: 'Temp',
+        windLabel: 'Viento',
+        feelLabel: 'Sensación',
+        good: 'Favorable',
+        caution: 'Precaución',
+        danger: 'Peligroso',
+        noConn: 'Sin conexión',
+        toastContourOn: 'Curvas de nivel activadas',
+        toastContourOff: 'Curvas de nivel ocultas',
+        toastGpxExport: 'Ruta exportada a .gpx'
+      },
+      en: {
+        search: 'Search peak or country...',
+        back: '← Globe',
+        pause: '⏸ Pause',
+        spin: '▶ Spin',
+        sat: 'Satellite',
+        topo: 'Topo',
+        slope: 'Avalanche',
+        contours: '≡ Contours',
+        fly: '▶ Fly route',
+        stopFly: '■ Stop flight',
+        mark: '☆ Mark climbed',
+        marked: '★ Summit logged',
+        compare: '⚖️ Compare',
+        loadGpx: '📂 Load .gpx',
+        exportGpx: '⬇ Export route to .gpx',
+        briefing: '🖨️ Export Summit Briefing',
+        lblElev: 'Elevation',
+        lblGain: 'Elev. Gain',
+        lblDist: 'Distance',
+        lblProfile: 'Route elevation profile',
+        lblMeteo: 'Live Weather & Safety',
+        lblAccessTitle: 'Access & estimated budget',
+        lblChecklistTitle: 'Smart gear checklist',
+        avalancheLink: 'Avalanche bulletin ↗',
+        isoPrefix: '0 °C Freezing lvl',
+        startPrefix: '🚩 Trailhead',
+        refugePrefix: '🛖 Refuge / Camp',
+        budgetPrefix: 'Est. budget',
+        tempLabel: 'Temp',
+        windLabel: 'Wind',
+        feelLabel: 'Feels like',
+        good: 'Favorable',
+        caution: 'Caution',
+        danger: 'Dangerous',
+        noConn: 'Offline',
+        toastContourOn: 'Contour lines enabled',
+        toastContourOff: 'Contour lines hidden',
+        toastGpxExport: 'Route exported to .gpx'
+      },
+      fr: {
+        search: 'Chercher un sommet...',
+        back: '← Globe',
+        pause: '⏸ Pause',
+        spin: '▶ Tourner',
+        sat: 'Satellite',
+        topo: 'Topo',
+        slope: 'Avalanches',
+        contours: '≡ Courbes',
+        fly: '▶ Suivre la voie',
+        stopFly: '■ Arrêter',
+        mark: '☆ Marquer gravi',
+        marked: '★ Sommet validé',
+        compare: '⚖️ Comparer',
+        loadGpx: '📂 Charger .gpx',
+        exportGpx: '⬇ Exporter en .gpx',
+        briefing: '🖨️ Exporter le Briefing',
+        lblElev: 'Altitude',
+        lblGain: 'Dénivelé +',
+        lblDist: 'Distance',
+        lblProfile: 'Profil altimétrique de la voie',
+        lblMeteo: 'Météo en direct & Sécurité',
+        lblAccessTitle: 'Accès et budget estimé',
+        lblChecklistTitle: 'Checklist matériel intelligente',
+        avalancheLink: 'Bulletin avalanches ↗',
+        isoPrefix: 'Isotherme 0 °C',
+        startPrefix: '🚩 Départ',
+        refugePrefix: '🛖 Refuge / Camp',
+        budgetPrefix: 'Budget approx.',
+        tempLabel: 'Temp',
+        windLabel: 'Vent',
+        feelLabel: 'Ressenti',
+        good: 'Favorable',
+        caution: 'Prudence',
+        danger: 'Dangereux',
+        noConn: 'Hors ligne',
+        toastContourOn: 'Courbes de niveau activées',
+        toastContourOff: 'Courbes de niveau masquées',
+        toastGpxExport: 'Voie exportée en .gpx'
+      }
+    };
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      const t = I18N[lang] || I18N.es;
+      const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setTxt('btn-lang', lang.toUpperCase());
+      const sIn = document.getElementById('search-input');
+      if (sIn) sIn.placeholder = t.search;
+      setTxt('btn-back-globe', t.back);
+      setTxt('btn-toggle-spin', globeAutoRotate ? t.pause : t.spin);
+      document.querySelectorAll('.layer-btn').forEach((b) => {
+        if (b.dataset.layer === 'sat') b.textContent = t.sat;
+        if (b.dataset.layer === 'topo') b.textContent = t.topo;
+        if (b.dataset.layer === 'slope') b.textContent = t.slope;
+      });
+      setTxt('btn-contours', t.contours);
+      setTxt('btn-fly-route', isFlyingRoute ? t.stopFly : t.fly);
+      if (currentMountain) setTxt('btn-journal', climbed.has(currentMountain.name) ? t.marked : t.mark);
+      setTxt('btn-compare', t.compare);
+      setTxt('btn-gpx', t.loadGpx);
+      setTxt('btn-export-gpx', t.exportGpx);
+      setTxt('btn-print-briefing', t.briefing);
+      setTxt('lbl-elev', t.lblElev);
+      setTxt('lbl-gain', t.lblGain);
+      setTxt('lbl-dist', t.lblDist);
+      setTxt('lbl-profile', t.lblProfile);
+      setTxt('lbl-meteo', t.lblMeteo);
+      setTxt('lbl-access-title', t.lblAccessTitle);
+      setTxt('lbl-checklist-title', t.lblChecklistTitle);
+      setTxt('w-avalanche-link', t.avalancheLink);
+      if (currentMountain) {
+        const tr = TRAILHEADS_REFUGES[currentMountain.name];
+        setTxt('d-start-point', tr?.start ? `${t.startPrefix}: ${tr.start}` : '');
+        setTxt('d-refuge', tr?.refuge ? `${t.refugePrefix}: ${tr.refuge}` : '');
+        setTxt('d-cost', currentMountain.cost ? `${t.budgetPrefix}: ${currentMountain.cost}` : '');
+        setTxt('w-iso', `${t.isoPrefix}: ${lastWeather.iso ? fmtElev(lastWeather.iso) : '—'}`);
+      }
+    }
+
+    const earthGeo = new THREE.SphereGeometry(GLOBE_R, 64, 64);
+    const earthMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.02 });
+    const earthMesh = new THREE.Mesh(earthGeo, earthMat);
+    globeGroup.add(earthMesh);
+
+    // Halo atmosférico azulado alrededor del planeta
+    const atmoMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(GLOBE_R + 2.4, 48, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    globeGroup.add(atmoMesh);
+    new THREE.TextureLoader().load(
+      'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg',
+      (tex) => { earthMat.map = tex; earthMat.needsUpdate = true; },
+      undefined,
+      () => { earthMat.color.setHex(0x1e3a5f); }
+    );
+
+    function makeFlagRingTexture(country) {
+      const c = document.createElement('canvas');
+      c.width = 160; c.height = 160;
+      const ctx = c.getContext('2d');
+      const stripes = FLAG_STRIPES[country] || ['#38bdf8', '#ffffff', '#0284c7'];
+
+      // Halo de sombra exterior suave para destacar sobre el globo
+      const glow = ctx.createRadialGradient(80, 80, 44, 80, 80, 76);
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+      glow.addColorStop(0.6, 'rgba(15, 23, 42, 0.45)');
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(80, 80, 76, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Anillo con las franjas reales de la bandera del país
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(80, 80, 56, 0, Math.PI * 2);
+      ctx.clip();
+      const h = 112 / stripes.length;
+      stripes.forEach((col, i) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(24, 24 + i * h, 112, h + 1);
+      });
+      ctx.restore();
+
+      // Borde metálico exterior
+      ctx.beginPath();
+      ctx.arc(80, 80, 56, 0, Math.PI * 2);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+      ctx.stroke();
+
+      // Núcleo oscuro con punto brillante central (estilo insignia alpina)
+      ctx.beginPath();
+      ctx.arc(80, 80, 22, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(9, 15, 29, 0.9)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(80, 80, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    const pins = [];
+    function latLonToVec3(lat, lon, r) {
+      const phi = (90 - lat) * (Math.PI / 180);
+      const theta = (lon + 180) * (Math.PI / 180);
+      return new THREE.Vector3(
+        -r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi),
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+    }
+
+    MOUNTAINS.forEach((m) => {
+      const tex = makeFlagRingTexture(m.country);
+      const spr = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true })
+      );
+      const pos = latLonToVec3(m.lat, m.lon, GLOBE_R + 1.8);
+      spr.position.copy(pos);
+      spr.scale.set(4.8, 4.8, 1);
+      spr.userData = { mountain: m };
+      globeGroup.add(spr);
+      pins.push(spr);
+    });
+
+    function sampleHeightAt(geo, x, z) {
+      const half = TERRAIN_SIZE * 0.5;
+      const segs = TERRAIN_SEGS;
+      const u = Math.max(0, Math.min(1, (x + half) / TERRAIN_SIZE));
+      const v = Math.max(0, Math.min(1, (z + half) / TERRAIN_SIZE));
+      const ix = Math.round(u * segs);
+      const iz = Math.round(v * segs);
+      const idx = iz * (segs + 1) + ix;
+      return geo.attributes.position.getY(idx) || 0;
+    }
+
+    function applyBiomeAndWeatherColors(geo, m) {
+      const pos = geo.attributes.position;
+      let maxY = 1;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > maxY) maxY = pos.getY(i);
+      }
+      const colors = new Float32Array(pos.count * 3);
+      const isVolcano = m.shape === 'volcano';
+      const cLow = new THREE.Color(isVolcano ? 0x3b3532 : 0x2f4f3a);
+      const cMid = new THREE.Color(isVolcano ? 0x4b4440 : 0x64748b);
+      const cSnow = new THREE.Color(0xe2e8f0);
+      const tmp = new THREE.Color();
+
+      for (let i = 0; i < pos.count; i++) {
+        const ratio = pos.getY(i) / maxY;
+        if (ratio > 0.68) tmp.copy(cMid).lerp(cSnow, Math.min(1, (ratio - 0.68) / 0.22));
+        else if (ratio > 0.28) tmp.copy(cLow).lerp(cMid, (ratio - 0.28) / 0.4);
+        else tmp.copy(cLow);
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    }
+
+    function applyWeatherParticles(weather) {
+      clearWeatherParticles();
+      const code = weather.code || 0;
+      const temp = weather.temp ?? 5;
+      const isRain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95);
+      const isSnow = (code >= 71 && code <= 77) || (code >= 85 && code <= 86) || (temp <= 1 && weather.wind > 18);
+
+      if (isRain || isSnow || code >= 45) {
+        scene.fog = new THREE.FogExp2(isSnow ? 0x1e293b : 0x0f172a, isSnow ? 0.0045 : 0.0038);
+      } else {
+        scene.fog = new THREE.FogExp2(0x09111f, 0.0018);
+      }
+
+      if (!isRain && !isSnow) return;
+
+      const count = isSnow ? 900 : 750;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * TERRAIN_SIZE * 1.1;
+        positions[i * 3 + 1] = 2 + Math.random() * 58;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * TERRAIN_SIZE * 1.1;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const pMat = new THREE.PointsMaterial({
+        color: isSnow ? 0xf8fafc : 0x7dd3fc,
+        size: isSnow ? 0.9 : 0.55,
+        transparent: true,
+        opacity: isSnow ? 0.85 : 0.65
+      });
+      weatherParticles = new THREE.Points(pGeo, pMat);
+      weatherParticles.userData = { isRain: isRain && !isSnow };
+      localGroup.add(weatherParticles);
+    }
+
+    function buildAestheticRouteAndMarkers(pts, colorHex) {
+      const grp = new THREE.Group();
+      const curve = new THREE.CatmullRomCurve3(pts);
+      activeRouteCurve = curve;
+
+      const halo = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 96, 0.72, 10, false),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.24, depthWrite: false })
+      );
+      grp.add(halo);
+
+      const core = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 96, 0.28, 10, false),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: colorHex, emissiveIntensity: 0.85, roughness: 0.25 })
+      );
+      grp.add(core);
+
+      const markerGeo = new THREE.SphereGeometry(0.42, 10, 10);
+      const markerMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: colorHex, emissiveIntensity: 0.55 });
+      for (let i = 1; i < pts.length - 1; i += 2) {
+        const m = new THREE.Mesh(markerGeo, markerMat);
+        m.position.copy(pts[i]);
+        grp.add(m);
+      }
+
+      const start = pts[0];
+      const baseRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.9, 1.55, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      baseRing.rotation.x = -Math.PI / 2;
+      baseRing.position.set(start.x, start.y + 0.15, start.z);
+      grp.add(baseRing);
+
+      const end = pts[pts.length - 1];
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.14, 6.2, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4, roughness: 0.3 })
+      );
+      pole.position.set(end.x, end.y + 3.1, end.z);
+      grp.add(pole);
+
+      const flag = new THREE.Mesh(
+        new THREE.BoxGeometry(2.8, 1.45, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, emissiveIntensity: 0.35 })
+      );
+      flag.position.set(end.x + 1.4, end.y + 5.35, end.z);
+      grp.add(flag);
+
+      return grp;
+    }
+
+    function makeTextSprite(text, bgColor = 'rgba(9,15,29,0.82)', borderColor = 'rgba(56,189,248,0.65)') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.font = 'bold 24px ui-sans-serif, system-ui, sans-serif';
+      const w = Math.min(244, Math.max(96, ctx.measureText(text).width + 28));
+      const x = (256 - w) / 2;
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x, 12, w, 40, 12) : ctx.rect(x, 12, w, 40);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 32);
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      spr.scale.set(16, 4, 1);
+      spr.userData = { isRouteLabel: true };
+      return spr;
+    }
+
+    function findSummitCoords(geo) {
+      const pos = geo.attributes.position;
+      let maxY = -Infinity, sx = 0, sz = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        const x = pos.getX(i);
+        const z = pos.getZ(i);
+        if (Math.hypot(x, z) < TERRAIN_SIZE * 0.36 && y > maxY) {
+          maxY = y; sx = x; sz = z;
+        }
+      }
+      if (maxY === -Infinity) {
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          if (y > maxY) { maxY = y; sx = pos.getX(i); sz = pos.getZ(i); }
+        }
+      }
+      return { x: sx, y: maxY, z: sz };
+    }
+
+    function rebuildRouteFromTerrain(m) {
+      if (!localMesh) return;
+      if (routeGroup) {
+        localGroup.remove(routeGroup);
+        routeGroup = null;
+      }
+      const geo = localMesh.geometry;
+      const summit = findSummitCoords(geo);
+      const angle = ROUTE_APPROACHES[m.name] ?? 1.2;
+      const startX = Math.max(-TERRAIN_SIZE * 0.43, Math.min(TERRAIN_SIZE * 0.43, summit.x + Math.cos(angle) * 36));
+      const startZ = Math.max(-TERRAIN_SIZE * 0.43, Math.min(TERRAIN_SIZE * 0.43, summit.z + Math.sin(angle) * 36));
+      const pts = [];
+      const steps = 14;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const sway = Math.sin(t * Math.PI * 2) * (1 - t) * 3.8;
+        const perpX = -Math.sin(angle) * sway;
+        const perpZ = Math.cos(angle) * sway;
+        const x = (i === steps) ? summit.x : startX + (summit.x - startX) * t + perpX;
+        const z = (i === steps) ? summit.z : startZ + (summit.z - startZ) * t + perpZ;
+        const y = (i === steps) ? summit.y + 0.35 : sampleHeightAt(geo, x, z) + 0.65;
+        pts.push(new THREE.Vector3(x, y, z));
+      }
+      routeGroup = buildAestheticRouteAndMarkers(pts, 0xf97316);
+      activeRoutePts = pts;
+      const startPt = pts[0];
+      const midPt = pts[Math.floor(pts.length * 0.5)];
+      const endPt = pts[pts.length - 1];
+      const lblStart = makeTextSprite('Inicio', 'rgba(14,116,144,0.85)', 'rgba(125,211,252,0.8)');
+      lblStart.position.set(startPt.x, startPt.y + 4.5, startPt.z);
+      routeGroup.add(lblStart);
+      const isBachimala = m.name === 'Gran Bachimala & Punta del Sabre';
+      const lblMid = makeTextSprite(isBachimala ? 'Punta del Sabre (3.136 m)' : 'Refugio / Paso', 'rgba(180,83,9,0.85)', 'rgba(253,186,116,0.8)');
+      lblMid.position.set(midPt.x, midPt.y + 4.5, midPt.z);
+      routeGroup.add(lblMid);
+      const lblSum = makeTextSprite(fmtElev(m.elev), 'rgba(15,23,42,0.9)', 'rgba(248,113,113,0.9)');
+      lblSum.position.set(endPt.x, endPt.y + 8.5, endPt.z);
+      routeGroup.add(lblSum);
+
+      // Trazado de bajada circular por la vía normal para Gran Bachimala & Punta del Sabre
+      if (isBachimala) {
+        const retPts = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12;
+          const arc = Math.sin(t * Math.PI) * 14;
+          const perpX = Math.sin(angle) * arc;
+          const perpZ = -Math.cos(angle) * arc;
+          const x = (i === 0) ? summit.x : (i === 12) ? startX : summit.x + (startX - summit.x) * t + perpX;
+          const z = (i === 0) ? summit.z : (i === 12) ? startZ : summit.z + (startZ - summit.z) * t + perpZ;
+          const y = sampleHeightAt(geo, x, z) + 0.55;
+          retPts.push(new THREE.Vector3(x, y, z));
+        }
+        const retCurve = new THREE.CatmullRomCurve3(retPts);
+        const retTube = new THREE.Mesh(
+          new THREE.TubeGeometry(retCurve, 72, 0.24, 8, false),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78 })
+        );
+        routeGroup.add(retTube);
+      }
+      localGroup.add(routeGroup);
+    }
+
+    function loadTileImage(url) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+    }
+
+    function latLonToTileFloat(lat, lon, z) {
+      const n = Math.pow(2, z);
+      const latRad = lat * Math.PI / 180;
+      const x = ((lon + 180) / 360) * n;
+      const y = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+      return { x, y };
+    }
+
+    async function loadAlignedTileTexture(layer, m) {
+      const z = m.elev >= 5200 ? 12 : 13;
+      const tf = latLonToTileFloat(m.lat, m.lon, z);
+      const tx0 = Math.floor(tf.x - 0.5);
+      const ty0 = Math.floor(tf.y - 0.5);
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      const jobs = [];
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const url = layer === 'topo'
+            ? `https://a.tile.opentopomap.org/${z}/${tx0 + dx}/${ty0 + dy}.png`
+            : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty0 + dy}/${tx0 + dx}`;
+          jobs.push(loadTileImage(url).then((img) => ({ img, dx, dy })));
+        }
+      }
+      const results = await Promise.all(jobs);
+      let ok = 0;
+      results.forEach(({ img, dx, dy }) => {
+        if (img) {
+          ctx.drawImage(img, dx * 256, dy * 256, 256, 256);
+          ok++;
+        }
+      });
+      if (!ok) return null;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function buildSlopeTexture(geo) {
+      const c = document.createElement('canvas');
+      const size = TERRAIN_SEGS + 1;
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      const imgData = ctx.createImageData(size, size);
+      const nrm = geo.attributes.normal;
+      for (let i = 0; i < nrm.count && i < size * size; i++) {
+        const ny = Math.max(-1, Math.min(1, nrm.getY(i)));
+        const deg = Math.acos(Math.abs(ny)) * 180 / Math.PI;
+        let r = 16, g = 185, b = 129;
+        if (deg >= 45) { r = 192; g = 38; b = 211; }
+        else if (deg >= 35) { r = 249; g = 115; b = 22; }
+        else if (deg >= 28) { r = 251; g = 191; b = 36; }
+        const o = i * 4;
+        imgData.data[o] = r; imgData.data[o + 1] = g; imgData.data[o + 2] = b; imgData.data[o + 3] = 255;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    async function fetchTerrariumDEM(m, geo) {
+      const z = m.elev >= 5200 ? 12 : 13;
+      const tf = latLonToTileFloat(m.lat, m.lon, z);
+      const tx0 = Math.floor(tf.x - 0.5);
+      const ty0 = Math.floor(tf.y - 0.5);
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      const jobs = [];
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const url = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${tx0 + dx}/${ty0 + dy}.png`;
+          jobs.push(loadTileImage(url).then((img) => ({ img, dx, dy })));
+        }
+      }
+      const results = await Promise.all(jobs);
+      let loaded = 0;
+      results.forEach(({ img, dx, dy }) => {
+        if (img) { ctx.drawImage(img, dx * 256, dy * 256, 256, 256); loaded++; }
+      });
+      if (!loaded || currentMountain !== m || !localMesh) return;
+
+      const data = ctx.getImageData(0, 0, 512, 512).data;
+      const rawGrid = new Float32Array(512 * 512);
+      for (let i = 0; i < 512 * 512; i++) {
+        rawGrid[i] = (data[i * 4] * 256 + data[i * 4 + 1] + data[i * 4 + 2] / 256) - 32768;
+      }
+      // Suavizado 3x3 ligero para eliminar escalones de cuantización conservando aristas
+      const hGrid = new Float32Array(512 * 512);
+      let minH = Infinity, maxH = -Infinity;
+      for (let y = 0; y < 512; y++) {
+        for (let x = 0; x < 512; x++) {
+          const y0 = Math.max(0, y - 1), y1 = Math.min(511, y + 1);
+          const x0 = Math.max(0, x - 1), x1 = Math.min(511, x + 1);
+          const avg = (
+            rawGrid[y * 512 + x] * 4 +
+            rawGrid[y * 512 + x0] + rawGrid[y * 512 + x1] +
+            rawGrid[y0 * 512 + x] + rawGrid[y1 * 512 + x]
+          ) / 8;
+          hGrid[y * 512 + x] = avg;
+          if (avg < minH) minH = avg;
+          if (avg > maxH) maxH = avg;
+        }
+      }
+      lastDemGrid = hGrid;
+      const span = Math.max(120, maxH - minH);
+      const targetScale = Math.min(48, Math.max(25, m.elev / 160)) / span;
+      const pos = geo.attributes.position;
+      const segs = TERRAIN_SEGS + 1;
+      for (let iy = 0; iy < segs; iy++) {
+        const v = (iy / TERRAIN_SEGS) * 511;
+        const y0 = Math.floor(v);
+        const y1 = Math.min(511, y0 + 1);
+        const dy = v - y0;
+        for (let ix = 0; ix < segs; ix++) {
+          const u = (ix / TERRAIN_SEGS) * 511;
+          const x0 = Math.floor(u);
+          const x1 = Math.min(511, x0 + 1);
+          const dx = u - x0;
+          const h00 = hGrid[y0 * 512 + x0];
+          const h10 = hGrid[y0 * 512 + x1];
+          const h01 = hGrid[y1 * 512 + x0];
+          const h11 = hGrid[y1 * 512 + x1];
+          const hInterp = (h00 * (1 - dx) + h10 * dx) * (1 - dy) + (h01 * (1 - dx) + h11 * dx) * dy;
+          const idx = iy * segs + ix;
+          pos.setY(idx, Math.max(0, (hInterp - minH) * targetScale));
+        }
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+      applyBiomeAndWeatherColors(geo, m);
+      rebuildRouteFromTerrain(m);
+      buildContourOverlay(geo);
+      if (activeLayer === 'slope') applyTerrainLayer('slope', m);
+      const demBadge = document.getElementById('d-dem-badge');
+      if (demBadge) demBadge.textContent = `DEM real · Terrarium`;
+    }
+
+    function buildLocalTerrain(m) {
+      clearGroup(localGroup);
+      const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      const maxH = Math.min(42, Math.max(20, m.elev / 175));
+      for (let i = 0; i < pos.count; i++) {
+        const nx = pos.getX(i) / (TERRAIN_SIZE * 0.5);
+        const nz = pos.getZ(i) / (TERRAIN_SIZE * 0.5);
+        const r = Math.hypot(nx, nz);
+        let h = Math.max(0, 1 - r * 0.92);
+        if (m.shape === 'spire') h = Math.pow(h, 1.85);
+        else if (m.shape === 'volcano') h = Math.pow(h, 1.25) - (r < 0.1 ? (0.1 - r) * 1.4 : 0);
+        else if (m.shape === 'ridge') h = Math.pow(Math.max(0, 1 - Math.abs(nz) * 1.15 - Math.abs(nx) * 0.45), 1.3);
+        else h = Math.pow(h, 1.4);
+        const detail = Math.sin(nx * 9.3) * Math.cos(nz * 8.7) * 0.08 + Math.sin(nx * 21 + nz * 17) * 0.025;
+        pos.setY(i, Math.max(0, (h + detail * h) * maxH));
+      }
+      geo.computeVertexNormals();
+      applyBiomeAndWeatherColors(geo, m);
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 });
+      localMesh = new THREE.Mesh(geo, mat);
+      localMesh.receiveShadow = true;
+      localGroup.add(localMesh);
+      rebuildRouteFromTerrain(m);
+      buildContourOverlay(geo);
+      applyTerrainLayer(activeLayer, m);
+      fetchTerrariumDEM(m, geo);
+      drawElevationSVG(m);
+    }
+
+    function disposeObject3D(obj) {
+      if (!obj) return;
+      obj.traverse((child) => {
+        if (child.geometry && typeof child.geometry.dispose === 'function') {
+          child.geometry.dispose();
+        }
+        if (child.material) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((mat) => {
+            if (mat.map && typeof mat.map.dispose === 'function') mat.map.dispose();
+            if (typeof mat.dispose === 'function') mat.dispose();
+          });
+        }
+      });
+    }
+
+    function clearGroup(grp) {
+      while (grp.children.length > 0) {
+        const child = grp.children[0];
+        disposeObject3D(child);
+        grp.remove(child);
+      }
+      localMesh = null;
+      routeGroup = null;
+      gpxGroup = null;
+      contourGroup = null;
+      nearbyGroup = null;
+      weatherParticles = null;
+    }
+
+    function clearWeatherParticles() {
+      if (weatherParticles) {
+        disposeObject3D(weatherParticles);
+        localGroup.remove(weatherParticles);
+        weatherParticles = null;
+      }
+    }
+
+    function buildContourOverlay(geo) {
+      if (contourGroup) {
+        disposeObject3D(contourGroup);
+        localGroup.remove(contourGroup);
+        contourGroup = null;
+      }
+      if (!showContours || !geo) return;
+      const pos = geo.attributes.position;
+      const segs = TERRAIN_SEGS;
+      const stride = segs + 1;
+      let maxY = 1;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > maxY) maxY = pos.getY(i);
+      }
+      const step = Math.max(1.8, maxY / 11);
+      const linePositions = [];
+      const edgePt = (iA, iB, level) => {
+        const yA = pos.getY(iA), yB = pos.getY(iB);
+        const t = (level - yA) / ((yB - yA) || 1e-6);
+        return [
+          pos.getX(iA) + (pos.getX(iB) - pos.getX(iA)) * t,
+          level + 0.22,
+          pos.getZ(iA) + (pos.getZ(iB) - pos.getZ(iA)) * t
+        ];
+      };
+      for (let level = step; level < maxY * 0.96; level += step) {
+        for (let iz = 0; iz < segs; iz++) {
+          for (let ix = 0; ix < segs; ix++) {
+            const i0 = iz * stride + ix;
+            const i1 = i0 + 1;
+            const i2 = i0 + stride;
+            const i3 = i2 + 1;
+            const hits = [];
+            if ((pos.getY(i0) < level) !== (pos.getY(i1) < level)) hits.push(edgePt(i0, i1, level));
+            if ((pos.getY(i1) < level) !== (pos.getY(i3) < level)) hits.push(edgePt(i1, i3, level));
+            if ((pos.getY(i3) < level) !== (pos.getY(i2) < level)) hits.push(edgePt(i3, i2, level));
+            if ((pos.getY(i2) < level) !== (pos.getY(i0) < level)) hits.push(edgePt(i2, i0, level));
+            if (hits.length === 2) {
+              linePositions.push(...hits[0], ...hits[1]);
+            } else if (hits.length === 4) {
+              linePositions.push(...hits[0], ...hits[1], ...hits[2], ...hits[3]);
+            }
+          }
+        }
+      }
+      if (!linePositions.length) return;
+      const lGeo = new THREE.BufferGeometry();
+      lGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+      const lMat = new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.72 });
+      contourGroup = new THREE.LineSegments(lGeo, lMat);
+      localGroup.add(contourGroup);
+    }
+
+    function applyTerrainLayer(layer, m) {
+      activeLayer = layer;
+      document.querySelectorAll('.layer-btn').forEach((b) => {
+        const active = b.dataset.layer === layer;
+        b.classList.toggle('bg-sky-600', active);
+        b.classList.toggle('font-semibold', active);
+      });
+      const leg = document.getElementById('avalanche-legend');
+      if (leg) leg.classList.toggle('hidden', layer !== 'slope');
+      if (!localMesh) return;
+
+      if (layer === 'slope') {
+        if (localMesh.material.map) {
+          localMesh.material.map.dispose();
+          localMesh.material.map = null;
+        }
+        localMesh.material.map = buildSlopeTexture(localMesh.geometry);
+        localMesh.material.vertexColors = false;
+        localMesh.material.needsUpdate = true;
+      } else {
+        loadAlignedTileTexture(layer, m).then((tex) => {
+          if (currentMountain !== m || activeLayer !== layer || !localMesh) {
+            if (tex) tex.dispose();
+            return;
+          }
+          if (localMesh.material.map) localMesh.material.map.dispose();
+          if (tex) {
+            localMesh.material.map = tex;
+            localMesh.material.vertexColors = false;
+          } else {
+            localMesh.material.map = null;
+            localMesh.material.vertexColors = true;
+          }
+          localMesh.material.needsUpdate = true;
+        });
+      }
+    }
+
+    function exportCurrentRouteToGpx() {
+      if (!currentMountain || !activeRoutePts.length) return;
+      const m = currentMountain;
+      const base = Math.max(0, m.elev - m.gain);
+      const trkpts = activeRoutePts.map((pt, i) => {
+        const t = activeRoutePts.length > 1 ? i / (activeRoutePts.length - 1) : 0;
+        const lat = (m.lat - pt.z / 900).toFixed(6);
+        const lon = (m.lon + pt.x / 900).toFixed(6);
+        let ele = Math.round(base + t * m.gain);
+        if (lastDemGrid) {
+          const u = Math.max(0, Math.min(1, (pt.x + TERRAIN_SIZE * 0.5) / TERRAIN_SIZE));
+          const v = Math.max(0, Math.min(1, (pt.z + TERRAIN_SIZE * 0.5) / TERRAIN_SIZE));
+          const gx = Math.round(u * 511);
+          const gy = Math.round(v * 511);
+          const demVal = lastDemGrid[gy * 512 + gx];
+          if (Number.isFinite(demVal) && demVal > -200) ele = Math.round(demVal);
+        }
+        return `      <trkpt lat="${lat}" lon="${lon}"><ele>${ele}</ele></trkpt>`;
+      }).join('\n');
+      const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Atlas 3D">\n  <trk>\n    <name>${m.name} - ${m.route}</name>\n    <trkseg>\n${trkpts}\n    </trkseg>\n  </trk>\n</gpx>`;
+      const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.gpx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      const t = I18N[currentLang] || I18N.es;
+      showToast(t.toastGpxExport);
+    }
+
+    function openCompareModal(a, b) {
+      const body = document.getElementById('compare-body');
+      body.innerHTML = [a, b].map((m) => `
+        <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-1">
+          <div class="font-bold text-sm text-sky-300">${m.name}</div>
+          <div class="text-slate-400">${m.country} · ${m.range}</div>
+          <div>Altitud: <b>${fmtElev(m.elev)}</b></div>
+          <div>Desnivel+: <b>${fmtElev(m.gain)}</b></div>
+          <div>Distancia: <b>${fmtDist(m.dist)}</b></div>
+          <div>Tipo: <b>${m.climb}</b></div>
+        </div>
+      `).join('');
+      const maxE = Math.max(a.elev, b.elev, 1);
+      const drawLine = (m, color) => {
+        const base = Math.max(0, m.elev - m.gain);
+        const pts = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12;
+          const e = base + Math.pow(t, 1.1) * m.gain;
+          const x = 15 + t * 390;
+          const y = 95 - (e / maxE) * 80;
+          pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+        }
+        return `<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="2.5"/>`;
+      };
+      document.getElementById('compare-svg').innerHTML = drawLine(a, '#38bdf8') + drawLine(b, '#f97316');
+      document.getElementById('compare-modal').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 6. VISTAS, PERFIL SVG, METEO EN VIVO Y GPX
+    // =========================================================================
+    function drawElevationSVG(m) {
+      const svg = document.getElementById('elev-svg');
+      if (!svg) return;
+      const base = Math.max(0, m.elev - m.gain);
+      const pts = [];
+      const steps = 16;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const e = base + Math.pow(t, 1.12) * m.gain;
+        const x = 10 + t * 300;
+        const y = 78 - ((e - base) / Math.max(1, m.gain)) * 62;
+        pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+      }
+      svg.innerHTML = `
+        <polyline points="10,78 ${pts.join(' ')} 310,78" fill="rgba(56,189,248,0.18)" stroke="none"/>
+        <polyline points="${pts.join(' ')}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
+        <text x="10" y="88" fill="#94a3b8" font-size="9">${fmtElev(base)}</text>
+        <text x="310" y="14" fill="#f8fafc" font-size="9" text-anchor="end">${fmtElev(m.elev)}</text>
+      `;
+    }
+
+    function updateSmartChecklist(m) {
+      const ul = document.getElementById('d-checklist');
+      if (!ul) return;
+      const items = [
+        'Mochila 25–40 L, agua (2 L), frontal y botiquín',
+        'Ropa en capas (cortavientos impermeable + gorro/guantes)',
+        'Track GPS / mapa offline y batería externa'
+      ];
+      if (m.elev >= 3000 || lastWeather.windchill < 0) items.push('Plumas térmico y gafas de sol cat. 3–4');
+      if (m.climb === 'Glaciar' || m.climb === 'Alpinismo' || m.elev >= 4000) items.push('Crampones, piolet, arnés, casco y cuerda');
+      if (m.elev >= 5000) items.push('Botas dobles de expedición y plan de aclimatación');
+      ul.innerHTML = items.map((it) => `<li>${it}</li>`).join('');
+    }
+
+    async function fetchWeather(m) {
+      const curEl = document.getElementById('w-current');
+      const fcEl = document.getElementById('w-forecast');
+      const trEl = document.getElementById('w-traffic');
+      const isoEl = document.getElementById('w-iso');
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${m.lat}&longitude=${m.lon}&current=temperature_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,wind_speed_10m_max,precipitation_probability_max&forecast_days=3&timezone=auto`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('meteo');
+        const data = await res.json();
+        const t = data.current?.temperature_2m ?? 0;
+        const w = data.current?.wind_speed_10m ?? 0;
+        const wc = calcWindchill(t, w);
+        const iso = Math.round(m.elev + (t / 6.5) * 1000);
+        lastWeather = { temp: t, wind: w, iso, code: data.current?.weather_code ?? 0, windchill: wc };
+
+        if (trEl) {
+          if (w > 55 || wc < -20) {
+            trEl.textContent = 'Peligroso';
+            trEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-semibold';
+          } else if (w > 35 || wc < -10) {
+            trEl.textContent = 'Precaución';
+            trEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold';
+          } else {
+            trEl.textContent = 'Favorable';
+            trEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold';
+          }
+        }
+        if (curEl) {
+          curEl.innerHTML = `
+            <div class="bg-slate-950/60 rounded-lg p-1.5"><div class="text-[10px] text-slate-400">Temp</div><div class="font-bold">${fmtTemp(t)}</div></div>
+            <div class="bg-slate-950/60 rounded-lg p-1.5"><div class="text-[10px] text-slate-400">Viento</div><div class="font-bold">${fmtWind(w)}</div></div>
+            <div class="bg-slate-950/60 rounded-lg p-1.5"><div class="text-[10px] text-slate-400">Sensación</div><div class="font-bold">${fmtTemp(wc)}</div></div>
+          `;
+        }
+        if (fcEl && data.daily?.time) {
+          fcEl.innerHTML = data.daily.time.slice(0, 3).map((d, i) => `
+            <div class="bg-slate-950/50 rounded-lg p-1.5 border border-slate-800/80">
+              <div class="text-slate-400">+${(i + 1) * 24}h</div>
+              <div class="font-semibold">${fmtTemp(data.daily.temperature_2m_max[i])}</div>
+              <div class="text-sky-300">${fmtWind(data.daily.wind_speed_10m_max[i])}</div>
+            </div>
+          `).join('');
+        }
+        if (isoEl) isoEl.textContent = `Isoterma 0 °C: ${fmtElev(iso)}`;
+        applyWeatherParticles(lastWeather);
+        updateSmartChecklist(m);
+      } catch (_) {
+        if (trEl) trEl.textContent = 'Sin conexión';
+      }
+    }
+
+    function openMountain(m) {
+      currentMountain = m;
+      mode = 'local';
+      isFlyingRoute = false;
+      flyProgress = 0;
+      globeGroup.visible = false;
+      localGroup.visible = true;
+      document.getElementById('globe-hud').classList.add('hidden');
+      document.getElementById('local-hud').classList.remove('hidden');
+      document.getElementById('btn-back-globe').classList.remove('hidden');
+      document.getElementById('detail-panel').classList.add('open');
+
+      document.getElementById('d-country').textContent = m.country;
+      document.getElementById('d-name').textContent = m.name;
+      document.getElementById('d-range').textContent = m.range;
+      document.getElementById('d-climb-badge').textContent = m.climb;
+      document.getElementById('d-shape-badge').textContent = m.shape;
+      document.getElementById('d-route-badge').textContent = m.route;
+      document.getElementById('d-elev').textContent = fmtElev(m.elev);
+      document.getElementById('d-gain').textContent = fmtElev(m.gain);
+      document.getElementById('d-dist').textContent = fmtDist(m.dist);
+      document.getElementById('d-time').textContent = `~${Math.max(2, Math.round(m.dist / 4 + m.gain / 400))} h`;
+      document.getElementById('d-access').textContent = m.access || '';
+      const tr = TRAILHEADS_REFUGES[m.name];
+      document.getElementById('d-start-point').textContent = tr?.start ? `🚩 Inicio: ${tr.start}` : '';
+      document.getElementById('d-refuge').textContent = tr?.refuge ? `🛖 Refugio: ${tr.refuge}` : '';
+      localDist = m.elev >= 5500 ? 118 : (m.elev >= 3800 ? 104 : 92);
+      localPitch = m.elev >= 5500 ? 0.46 : 0.52;
+      localLookY = m.elev >= 5500 ? 18 : (m.elev >= 3800 ? 14 : 11);
+      // Efecto cinematográfico de aproximación (zoom-in) al entrar en la cumbre
+      targetLocalDist = localDist;
+      targetLocalPitch = localPitch;
+      targetLocalYaw = localYaw;
+      localDist = targetLocalDist + 58;
+      localPitch = Math.min(1.2, targetLocalPitch + 0.14);
+      document.getElementById('d-cost').textContent = m.cost ? `Presupuesto aprox.: ${m.cost}` : '';
+      document.getElementById('d-rescue').textContent = RESCUE_BY_COUNTRY[m.country] || '112';
+      document.getElementById('btn-journal').textContent = climbed.has(m.name) ? '★ Subida completada' : '☆ Marcar subida';
+      const noteIn = document.getElementById('d-note-input');
+      const noteSt = document.getElementById('d-note-status');
+      if (noteIn) noteIn.value = peakNotes[m.name] || '';
+      if (noteSt) noteSt.textContent = peakNotes[m.name] ? 'Guardada' : '';
+
+      const avLink = document.getElementById('w-avalanche-link');
+      if (avLink) {
+        const href = AVALANCHE_LINKS[m.country];
+        avLink.classList.toggle('hidden', !href);
+        if (href) avLink.href = href;
+      }
+
+      const agLink = document.getElementById('d-agency-link');
+      if (agLink) {
+        const ag = AGENCY_LINKS[m.name];
+        if (ag && /^https:\/\//i.test(ag.url)) {
+          agLink.href = ag.url;
+          agLink.rel = 'noopener noreferrer';
+          agLink.textContent = `🧗 ${ag.label} ↗`;
+          agLink.classList.remove('hidden');
+        } else {
+          agLink.classList.add('hidden');
+        }
+      }
+
+      const offLink = document.getElementById('d-route-official-link');
+      if (offLink) {
+        const off = OFFICIAL_ROUTE_LINKS[m.name];
+        const safeUrl = (off && /^https:\/\//i.test(off.url))
+          ? off.url
+          : `https://www.summitpost.org/object_list.php?object_type=1&object_name=${encodeURIComponent(m.name)}`;
+        offLink.href = safeUrl;
+        offLink.rel = 'noopener noreferrer';
+        offLink.textContent = off ? `🗺️ ${off.label} ↗` : `🗺️ Verificar ruta (SummitPost) ↗`;
+        offLink.classList.remove('hidden');
+      }
+
+      loadMountainPhoto(m);
+      updateSmartChecklist(m);
+      buildLocalTerrain(m);
+      fetchWeather(m);
+    }
+
+    function backToGlobe() {
+      mode = 'globe';
+      isFlyingRoute = false;
+      currentMountain = null;
+      clearWeatherParticles();
+      localGroup.visible = false;
+      globeGroup.visible = true;
+      document.getElementById('local-hud').classList.add('hidden');
+      document.getElementById('globe-hud').classList.remove('hidden');
+      document.getElementById('btn-back-globe').classList.add('hidden');
+      document.getElementById('detail-panel').classList.remove('open');
+      targetGlobeZ = 210;
+      camera.position.set(0, 0, 210);
+      camera.lookAt(0, 0, 0);
+    }
+
+    function handleGpxText(text, m) {
+      try {
+        const xml = new DOMParser().parseFromString(text, 'application/xml');
+        const trkpts = Array.from(xml.querySelectorAll('trkpt'));
+        if (!trkpts.length || !localMesh) return;
+        const pts = [];
+        let gain = 0, maxE = -Infinity, prevE = null;
+        const step = Math.max(1, Math.floor(trkpts.length / 80));
+        for (let i = 0; i < trkpts.length; i += step) {
+          const el = trkpts[i];
+          const lat = parseFloat(el.getAttribute('lat'));
+          const lon = parseFloat(el.getAttribute('lon'));
+          const ele = parseFloat(el.querySelector('ele')?.textContent || m.elev);
+          if (prevE !== null && ele > prevE) gain += (ele - prevE);
+          if (ele > maxE) maxE = ele;
+          prevE = ele;
+          const x = Math.max(-TERRAIN_SIZE * 0.45, Math.min(TERRAIN_SIZE * 0.45, (lon - m.lon) * 900));
+          const z = Math.max(-TERRAIN_SIZE * 0.45, Math.min(TERRAIN_SIZE * 0.45, -(lat - m.lat) * 900));
+          const y = sampleHeightAt(localMesh.geometry, x, z) + 0.9;
+          pts.push(new THREE.Vector3(x, y, z));
+        }
+        if (gpxGroup) localGroup.remove(gpxGroup);
+        gpxGroup = new THREE.Group();
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tube = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 64, 0.55, 8, false),
+          new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 0.5 })
+        );
+        gpxGroup.add(tube);
+        localGroup.add(gpxGroup);
+        document.getElementById('gpx-stats').textContent = `GPX cargado · +${fmtElev(gain)} · Máx ${fmtElev(maxE)}`;
+        document.getElementById('gpx-info').classList.remove('hidden');
+      } catch (_) {
+        showToast('Error al leer el archivo GPX');
+      }
+    }
+
+    // =========================================================================
+    // 7. EVENTOS DE INTERFAZ Y RATÓN
+    // =========================================================================
+    let isDragging = false, prevX = 0, prevY = 0, moved = false;
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      isDragging = true;
+      moved = false;
+      prevX = e.clientX;
+      prevY = e.clientY;
+      renderer.domElement.style.cursor = 'grabbing';
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (isDragging && !moved && mode === 'globe') {
+        mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObjects(pins);
+        if (hits.length) {
+          openMountain(hits[0].object.userData.mountain);
+        } else {
+          globeAutoRotate = !globeAutoRotate;
+          const btnSpin = document.getElementById('btn-toggle-spin');
+          if (btnSpin) btnSpin.textContent = globeAutoRotate ? '⏸ Pausar' : '▶ Girar';
+          showToast(globeAutoRotate ? 'Giro del planeta reanudado' : 'Giro del planeta pausado');
+        }
+      }
+      isDragging = false;
+      renderer.domElement.style.cursor = 'grab';
+    });
+    window.addEventListener('pointermove', (e) => {
+      const dx = e.clientX - prevX, dy = e.clientY - prevY;
+      if (isDragging) {
+        if (Math.hypot(dx, dy) > 3) moved = true;
+        if (mode === 'globe') {
+          targetGlobeRotY += dx * 0.005;
+          targetGlobeRotX = Math.max(-1.2, Math.min(1.2, targetGlobeRotX + dy * 0.005));
+        } else {
+          isFlyingRoute = false;
+          targetLocalYaw -= dx * 0.006;
+          targetLocalPitch = Math.max(0.2, Math.min(1.35, targetLocalPitch + dy * 0.006));
+        }
+        prevX = e.clientX; prevY = e.clientY;
+      } else if (mode === 'globe') {
+        mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObjects(pins);
+        const tip = document.getElementById('tooltip');
+        if (hits.length) {
+          const m = hits[0].object.userData.mountain;
+          tip.innerHTML = `<b>${m.name}</b> · ${fmtElev(m.elev)}<br><span class="text-slate-300">${m.country}</span>`;
+          tip.style.left = `${e.clientX + 12}px`; tip.style.top = `${e.clientY + 12}px`; tip.style.opacity = '1';
+          renderer.domElement.style.cursor = 'pointer';
+        } else {
+          tip.style.opacity = '0';
+          renderer.domElement.style.cursor = 'grab';
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (mode === 'globe') {
+        targetGlobeZ = Math.max(108, Math.min(280, targetGlobeZ + e.deltaY * 0.2));
+      } else {
+        targetLocalDist = Math.max(42, Math.min(260, targetLocalDist + e.deltaY * 0.14));
+      }
+    }, { passive: false });
+
+    // Zoom con dos dedos (pinch-to-zoom) en móvil
+    let pinchStartDist = null;
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        pinchStartDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        isDragging = false;
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && pinchStartDist !== null) {
+        e.preventDefault();
+        const curDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const delta = pinchStartDist - curDist;
+        pinchStartDist = curDist;
+        if (mode === 'globe') {
+          targetGlobeZ = Math.max(108, Math.min(280, targetGlobeZ + delta * 0.55));
+        } else {
+          targetLocalDist = Math.max(42, Math.min(260, targetLocalDist + delta * 0.45));
+        }
+      }
+    }, { passive: false });
+    renderer.domElement.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) pinchStartDist = null;
+    }, { passive: true });
+
+    document.getElementById('btn-toggle-spin').onclick = () => {
+      globeAutoRotate = !globeAutoRotate;
+      document.getElementById('btn-toggle-spin').textContent = globeAutoRotate ? '⏸ Pausar' : '▶ Girar';
+    };
+    document.getElementById('btn-zoom-in').onclick = () => { targetGlobeZ = Math.max(108, targetGlobeZ - 22); };
+    document.getElementById('btn-zoom-out').onclick = () => { targetGlobeZ = Math.min(280, targetGlobeZ + 22); };
+    document.getElementById('btn-back-globe').onclick = backToGlobe;
+    document.getElementById('btn-close-panel').onclick = () => document.getElementById('detail-panel').classList.remove('open');
+    document.getElementById('btn-compass').onclick = () => { targetLocalYaw = 0; showToast('Cámara orientada al Norte'); };
+    const btnContours = document.getElementById('btn-contours');
+    if (btnContours) {
+      btnContours.onclick = () => {
+        showContours = !showContours;
+        btnContours.classList.toggle('bg-amber-600', showContours);
+        if (localMesh) buildContourOverlay(localMesh.geometry);
+        const t = I18N[currentLang] || I18N.es;
+        showToast(showContours ? t.toastContourOn : t.toastContourOff);
+      };
+    }
+    const btnExportGpx = document.getElementById('btn-export-gpx');
+    if (btnExportGpx) btnExportGpx.onclick = exportCurrentRouteToGpx;
+    const btnSharePeak = document.getElementById('btn-share-peak');
+    if (btnSharePeak) {
+      btnSharePeak.onclick = () => {
+        if (!currentMountain) return;
+        const url = `${window.location.origin}${window.location.pathname}?peak=${encodeURIComponent(currentMountain.name)}`;
+        const tmp = document.createElement('textarea');
+        tmp.value = url;
+        document.body.appendChild(tmp);
+        tmp.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        tmp.remove();
+        showToast('Enlace directo copiado');
+      };
+    }
+    const noteInputEl = document.getElementById('d-note-input');
+    if (noteInputEl) {
+      noteInputEl.addEventListener('input', () => {
+        if (!currentMountain) return;
+        peakNotes[currentMountain.name] = noteInputEl.value;
+        try { localStorage.setItem('atlas3d_notes', JSON.stringify(peakNotes)); } catch (_) {}
+        const st = document.getElementById('d-note-status');
+        if (st) st.textContent = noteInputEl.value.trim() ? 'Guardada' : '';
+      });
+    }
+    const btnOpenDossier = document.getElementById('btn-open-dossier');
+    if (btnOpenDossier) btnOpenDossier.onclick = () => { if (currentMountain) openDossierModal(currentMountain); };
+    const btnCloseDossier = document.getElementById('btn-close-dossier');
+    if (btnCloseDossier) btnCloseDossier.onclick = () => document.getElementById('dossier-modal').classList.add('hidden');
+    const dosBtnExplore = document.getElementById('dos-btn-explore');
+    if (dosBtnExplore) dosBtnExplore.onclick = () => document.getElementById('dossier-modal').classList.add('hidden');
+    const dosBtnBriefing = document.getElementById('dos-btn-briefing');
+    if (dosBtnBriefing) dosBtnBriefing.onclick = () => document.getElementById('btn-print-briefing').click();
+    const btnSpain = document.getElementById('btn-spain-mode');
+    if (btnSpain) btnSpain.onclick = () => toggleSpainMode();
+    const filterClimbEl = document.getElementById('filter-climb');
+    if (filterClimbEl) {
+      filterClimbEl.addEventListener('change', () => {
+        activeClimbFilter = filterClimbEl.value;
+        renderSearchMatches();
+      });
+    }
+    document.getElementById('btn-lang').onclick = () => {
+      const order = ['es', 'en', 'fr'];
+      const next = order[(order.indexOf(currentLang) + 1) % order.length];
+      applyLanguage(next);
+    };
+    document.getElementById('btn-fly-route').onclick = () => {
+      if (!activeRouteCurve) return;
+      isFlyingRoute = !isFlyingRoute;
+      flyProgress = 0;
+      document.getElementById('btn-fly-route').textContent = isFlyingRoute ? '■ Detener vuelo' : '▶ Recorrer ruta';
+    };
+    document.getElementById('btn-journal').onclick = () => {
+      if (!currentMountain) return;
+      if (climbed.has(currentMountain.name)) climbed.delete(currentMountain.name);
+      else climbed.add(currentMountain.name);
+      try { localStorage.setItem('atlas3d_climbed', JSON.stringify([...climbed])); } catch (_) {}
+      document.getElementById('btn-journal').textContent = climbed.has(currentMountain.name) ? '★ Subida completada' : '☆ Marcar subida';
+      updateHeaderStats();
+    };
+    document.getElementById('btn-compare').onclick = () => {
+      if (!currentMountain) return;
+      if (!comparePeak || comparePeak.name === currentMountain.name) {
+        comparePeak = currentMountain;
+        showToast(`${currentMountain.name} fijada. Abre otra cumbre para comparar.`);
+      } else {
+        openCompareModal(comparePeak, currentMountain);
+        comparePeak = null;
+      }
+    };
+    document.getElementById('btn-close-compare').onclick = () => document.getElementById('compare-modal').classList.add('hidden');
+    document.getElementById('btn-gpx').onclick = () => document.getElementById('gpx-input').click();
+    document.getElementById('gpx-input').onchange = (e) => {
+      const f = e.target.files?.[0];
+      if (!f || !currentMountain) return;
+      const r = new FileReader();
+      r.onload = () => handleGpxText(String(r.result), currentMountain);
+      r.readAsText(f);
+    };
+    document.getElementById('btn-clear-gpx').onclick = () => {
+      if (gpxGroup) { localGroup.remove(gpxGroup); gpxGroup = null; }
+      document.getElementById('gpx-info').classList.add('hidden');
+    };
+    document.querySelectorAll('.layer-btn').forEach((b) => {
+      b.onclick = () => { if (currentMountain) applyTerrainLayer(b.dataset.layer, currentMountain); };
+    });
+    document.getElementById('sun-slider').oninput = (e) => {
+      const h = parseFloat(e.target.value);
+      const hh = Math.floor(h);
+      const mm = h % 1 ? '30' : '00';
+      document.getElementById('sun-label').textContent = `☀️ ${hh}:${mm}`;
+      const ang = ((h - 6) / 14) * Math.PI;
+      sunLight.position.set(Math.cos(ang) * 140, Math.max(30, Math.sin(ang) * 160), 80);
+    };
+    document.getElementById('btn-units').onclick = () => {
+      unitSystem = unitSystem === 'metric' ? 'imperial' : 'metric';
+      document.getElementById('btn-units').textContent = unitSystem === 'metric' ? 'm / °C' : 'ft / °F';
+      if (currentMountain) openMountain(currentMountain);
+    };
+    document.getElementById('btn-print-briefing').onclick = () => {
+      if (!currentMountain) return;
+      const pa = document.getElementById('print-area');
+      pa.innerHTML = `
+        <h1 style="font-size:24px;font-weight:bold;margin-bottom:4px;">Briefing de Cordada: ${currentMountain.name}</h1>
+        <p>${currentMountain.country} · ${currentMountain.range} · Ruta: ${currentMountain.route}</p>
+        <hr style="margin:12px 0;" />
+        <p><b>Altitud:</b> ${fmtElev(currentMountain.elev)} | <b>Desnivel+:</b> ${fmtElev(currentMountain.gain)} | <b>Distancia:</b> ${fmtDist(currentMountain.dist)}</p>
+        <p><b>Inicio:</b> ${TRAILHEADS_REFUGES[currentMountain.name]?.start || currentMountain.access || '—'}</p>
+        <p><b>Refugio:</b> ${TRAILHEADS_REFUGES[currentMountain.name]?.refuge || 'Sin dato específico'}</p>
+        <p><b>Meteo actual:</b> ${fmtTemp(lastWeather.temp)} · Viento ${fmtWind(lastWeather.wind)} · Sensación ${fmtTemp(lastWeather.windchill)} · Isoterma 0 °C: ${fmtElev(lastWeather.iso)}</p>
+        <p><b>Rescate local:</b> ${RESCUE_BY_COUNTRY[currentMountain.country] || '112'}</p>
+        <p><b>Checklist:</b></p>
+        <ul>${document.getElementById('d-checklist').innerHTML}</ul>
+      `;
+      pa.classList.remove('hidden');
+      window.print();
+      pa.classList.add('hidden');
+    };
+
+    const searchInput = document.getElementById('search-input');
+    const searchResults = document.getElementById('search-results');
+    function renderSearchMatches() {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q && !activeClimbFilter && !spainOnly) { searchResults.classList.add('hidden'); return; }
+      const matches = MOUNTAINS.filter((m) => {
+        if (spainOnly && m.country !== 'España') return false;
+        const matchText = !q || m.name.toLowerCase().includes(q) || m.country.toLowerCase().includes(q) || m.range.toLowerCase().includes(q);
+        const matchClimb = !activeClimbFilter || m.climb === activeClimbFilter;
+        return matchText && matchClimb;
+      });
+      searchResults.innerHTML = matches.map((m) => `
+        <button data-peak="${m.name}" class="w-full text-left px-3 py-2 text-xs hover:bg-slate-800 flex justify-between">
+          <span><b>${m.name}</b> <span class="text-slate-400">· ${m.country}</span></span>
+          <span class="text-sky-400">${fmtElev(m.elev)}</span>
+        </button>
+      `).join('') || '<div class="px-3 py-2 text-xs text-slate-400">Sin resultados</div>';
+      searchResults.classList.remove('hidden');
+      searchResults.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          const m = MOUNTAINS.find((x) => x.name === btn.dataset.peak);
+          if (m) openMountain(m);
+          searchResults.classList.add('hidden');
+        };
+      });
+    }
+    searchInput.addEventListener('input', renderSearchMatches);
+
+    // =========================================================================
+    // 8. BUCLE DE ANIMACIÓN
+    // =========================================================================
+    if ('serviceWorker' in navigator) {
+      try {
+        const swCode = `
+          const CACHE = 'atlas3d-v1';
+          self.addEventListener('install', (e) => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', (e) => {
+            if (e.request.method !== 'GET') return;
+            e.respondWith(
+              fetch(e.request).then((res) => {
+                const clone = res.clone();
+                caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
+                return res;
+              }).catch(() => caches.match(e.request))
+            );
+          });
+        `;
+        const swUrl = URL.createObjectURL(new Blob([swCode], { type: 'text/javascript' }));
+        navigator.serviceWorker.register(swUrl).catch(() => {});
+      } catch (_) {}
+    }
+    updateHeaderStats();
+    applyLanguage('es');
+    // Apertura directa si la URL incluye ?peak=Nombre
+    try {
+      const peakParam = new URLSearchParams(window.location.search).get('peak');
+      if (peakParam) {
+        const found = MOUNTAINS.find((m) => m.name.toLowerCase() === peakParam.toLowerCase());
+        if (found) setTimeout(() => openMountain(found), 250);
+      }
+    } catch (_) {}
+    function animate() {
+      requestAnimationFrame(animate);
+      starsMesh.visible = (mode === 'globe');
+      if (mode === 'globe') {
+        if (!isDragging && globeAutoRotate) targetGlobeRotY += 0.0009;
+        globeGroup.rotation.y += (targetGlobeRotY - globeGroup.rotation.y) * 0.1;
+        globeGroup.rotation.x += (targetGlobeRotX - globeGroup.rotation.x) * 0.1;
+        camera.position.z += (targetGlobeZ - camera.position.z) * 0.12;
+        const s = Math.max(0.45, Math.min(1.1, camera.position.z / 200));
+        pins.forEach((p) => {
+          p.scale.set(4.8 * s, 4.8 * s, 1);
+          if (p.userData.core) p.userData.core.scale.setScalar(s);
+        });
+      } else {
+        if (isFlyingRoute && activeRouteCurve) {
+          flyProgress += 0.0022;
+          if (flyProgress >= 0.96) {
+            isFlyingRoute = false;
+            document.getElementById('btn-fly-route').textContent = '▶ Recorrer ruta';
+          } else {
+            const p = activeRouteCurve.getPointAt(flyProgress);
+            const look = activeRouteCurve.getPointAt(Math.min(1, flyProgress + 0.04));
+            camera.position.set(p.x, p.y + 4.5, p.z + 5.5);
+            camera.lookAt(look);
+          }
+        } else {
+          localYaw += (targetLocalYaw - localYaw) * 0.11;
+          localPitch += (targetLocalPitch - localPitch) * 0.11;
+          localDist += (targetLocalDist - localDist) * 0.09;
+          camera.position.set(
+            Math.sin(localYaw) * Math.cos(localPitch) * localDist,
+            Math.sin(localPitch) * localDist,
+            Math.cos(localYaw) * Math.cos(localPitch) * localDist
+          );
+          camera.lookAt(0, localLookY, 0);
+        }
+        if (weatherParticles) {
+          const pos = weatherParticles.geometry.attributes.position;
+          const speed = weatherParticles.userData.isRain ? 0.85 : 0.22;
+          for (let i = 0; i < pos.count; i++) {
+            let y = pos.getY(i) - speed;
+            if (y < 2) y = 58;
+            pos.setY(i, y);
+          }
+          pos.needsUpdate = true;
+        }
+        // Ajuste dinámico de escala y opacidad para etiquetas 3D de ruta según distancia de cámara
+        if (routeGroup) {
+          routeGroup.traverse((child) => {
+            if (child.isSprite && child.userData?.isRouteLabel) {
+              const d = camera.position.distanceTo(child.position);
+              const k = Math.max(0.65, Math.min(1.15, d / 95));
+              child.scale.set(16 * k, 4 * k, 1);
+              if (child.material) child.material.opacity = d > 210 ? 0.5 : 0.92;
+            }
+          });
+        }
+      }
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
