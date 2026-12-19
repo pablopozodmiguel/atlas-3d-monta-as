@@ -241,7 +241,7 @@
 
   <script>
     // =========================================================================
-    // 1. CATÁLOGO DE MONTAÑAS
+    // 1. CATÁLOGO DE MONTAÑAS (51 CUMBRES)
     // =========================================================================
     const MOUNTAINS = [
       { name: "Everest", country: "Nepal / China", range: "Himalaya", lat: 27.9881, lon: 86.9250, elev: 8849, gain: 3500, dist: 18, shape: "spire", climb: "Alta montaña", route: "Arista SE", access: "Vuelo desde Katmandú a Lukla + trekking Valle del Khumbu (8-10 días).", cost: "38.000 € – 75.000 €" },
@@ -257,6 +257,7 @@
       { name: "Mulhacén", country: "España", range: "Sierra Nevada", lat: 37.0535, lon: -3.3114, elev: 3479, gain: 1400, dist: 18, shape: "massif", climb: "Trekking", route: "Capileira / Hoya", access: "Granada → Capileira (1 h 15 min).", cost: "40 € – 140 €" },
       { name: "Aneto", country: "España", range: "Pirineos", lat: 42.6311, lon: 0.6565, elev: 3404, gain: 1500, dist: 16, shape: "ridge", climb: "Glaciar", route: "La Besurta", access: "Huesca / Zaragoza → Benasque → La Besurta.", cost: "120 € – 320 €" },
       { name: "Monte Perdido", country: "España", range: "Pirineos", lat: 42.6752, lon: 0.0342, elev: 3355, gain: 2030, dist: 22, shape: "massif", climb: "Alta montaña", route: "Góriz / Escupidera", access: "Huesca → Torla → Ordesa (autobús en temporada).", cost: "90 € – 240 €" },
+      { name: "Gran Bachimala & Punta del Sabre", country: "España", range: "Pirineos", lat: 42.7031, lon: 0.3958, elev: 3177, gain: 1510, dist: 15, shape: "ridge", climb: "Alta montaña", route: "Circular: Viadós → Sabre → Bachimala", access: "Huesca → Plan → San Juan de Plan → Refugio de Viadós (11 km de pista).", cost: "80 € – 190 €" },
       { name: "Almanzor", country: "España", range: "Sierra de Gredos", lat: 40.2467, lon: -5.2979, elev: 2591, gain: 1050, dist: 15, shape: "spire", climb: "Alpinismo", route: "Laguna Grande", access: "Madrid / Ávila → Plataforma de Gredos (2 h 30 min).", cost: "45 € – 150 €" },
       { name: "Peñalara", country: "España", range: "Sierra de Guadarrama", lat: 40.8504, lon: -3.9553, elev: 2428, gain: 620, dist: 11, shape: "ridge", climb: "Senderismo", route: "Puerto de Cotos", access: "Madrid → Puerto de Cotos (1 h 15 min).", cost: "20 € – 65 €" },
       { name: "Moncayo", country: "España", range: "Sistema Ibérico", lat: 41.7876, lon: -1.8384, elev: 2314, gain: 740, dist: 10, shape: "massif", climb: "Senderismo", route: "Santuario", access: "Zaragoza → Tarazona → Santuario del Moncayo.", cost: "25 € – 70 €" },
@@ -294,7 +295,10 @@
       { name: "Pico de Orizaba", country: "México", range: "Eje Neovolcánico", lat: 19.0303, lon: -97.2681, elev: 5636, gain: 1380, dist: 10, shape: "volcano", climb: "Glaciar", route: "Glaciar de Jamapa", access: "Puebla / CDMX → Tlachichuca → Refugio Piedra Grande.", cost: "380 € – 760 €" },
       { name: "Mount Rainier", country: "EE. UU.", range: "Cascadas", lat: 46.8523, lon: -121.7603, elev: 4392, gain: 2740, dist: 26, shape: "volcano", climb: "Glaciar", route: "Disappointment Cleaver", access: "Seattle → Paradise Visitor Center (2 h 30 min).", cost: "650 € – 1.450 €" },
       { name: "Fitz Roy", country: "Argentina", range: "Patagonia", lat: -49.2713, lon: -73.0432, elev: 3405, gain: 1450, dist: 16, shape: "spire", climb: "Alpinismo", route: "Laguna de los Tres", access: "El Calafate → El Chaltén (3 h en bus).", cost: "450 € – 1.200 €" },
-      { name: "Volcán Villarrica", country: "Chile", range: "Andes del Sur", lat: -39.4209, lon: -71.9396, elev: 2847, gain: 1400, dist: 11, shape: "volcano", climb: "Alta montaña", route: "Centro de Ski", access: "Temuco → Pucón (1 h 30 min) → acceso volcán.", cost: "140 € – 280 €" }
+      { name: "Volcán Villarrica", country: "Chile", range: "Andes del Sur", lat: -39.4209, lon: -71.9396, elev: 2847, gain: 1400, dist: 11, shape: "volcano", climb: "Alta montaña", route: "Centro de Ski", access: "Temuco → Pucón (1 h 30 min) → acceso volcán.", cost: "140 € – 280 €" },
+      // Grecia y Georgia (+2)
+      { name: "Monte Olimpo (Mytikas)", country: "Grecia", range: "Olimpo", lat: 40.0856, lon: 22.3586, elev: 2917, gain: 1820, dist: 19, shape: "ridge", climb: "Alta montaña", route: "Prionia / Spilios Agapitos", access: "Tesalónica → Litochoro → Prionia (1 h 30 min).", cost: "90 € – 240 €" },
+      { name: "Monte Kazbek", country: "Georgia", range: "Cáucaso", lat: 42.6969, lon: 44.5131, elev: 5054, gain: 2880, dist: 24, shape: "volcano", climb: "Glaciar", route: "Bethlemi Hut / Gergeti", access: "Tiflis → Stepantsminda (Kazbegi, 3 h) → Iglesia de Gergeti.", cost: "450 € – 950 €" }
     ];
 
     const FLAG_COLORS = {
@@ -307,7 +311,8 @@
       "Tanzania": 0x22c55e, "Kenia": 0x16a34a, "Etiopía": 0xeab308,
       "Marruecos": 0xe11d48, "Ecuador": 0xfacc15, "Bolivia": 0x10b981,
       "Guatemala": 0x0ea5e9, "Panamá": 0xec4899, "Costa Rica": 0x14b8a6,
-      "Japón": 0xf43f5e, "Reino Unido": 0x60a5fa
+      "Japón": 0xf43f5e, "Reino Unido": 0x60a5fa,
+      "Grecia": 0x0d5eaf, "Georgia": 0xef4444
     };
 
     const FLAG_STRIPES = {
@@ -338,14 +343,17 @@
       "Panamá": ["#005293", "#ffffff", "#d21034"],
       "Costa Rica": ["#002b7f", "#ce1126", "#002b7f"],
       "Japón": ["#ffffff", "#bc002d", "#ffffff"],
-      "Reino Unido": ["#012169", "#ffffff", "#c8102e"]
+      "Reino Unido": ["#012169", "#ffffff", "#c8102e"],
+      "Grecia": ["#0d5eaf", "#ffffff", "#0d5eaf"],
+      "Georgia": ["#ffffff", "#ff0000", "#ffffff"]
     };
 
     const ROUTE_APPROACHES = {
       "Everest": 0.9, "Aconcagua": 2.8, "Denali": 2.6, "Kilimanjaro": 2.2,
       "Monte Kenia": -2.4, "Ras Dashen": 1.6, "Mont Blanc": -2.3, "Cervino": 0.8,
       "Toubkal": 2.3, "Teide": 0.15, "Mulhacén": 1.7, "Aneto": -1.4,
-      "Monte Perdido": 1.8, "Almanzor": -0.7, "Peñalara": 2.1, "Moncayo": -0.8,
+      "Monte Perdido": 1.8, "Gran Bachimala & Punta del Sabre": 2.4,
+      "Almanzor": -0.7, "Peñalara": 2.1, "Moncayo": -0.8,
       "Pico del Lobo": -2.1, "La Maliciosa": 1.3, "La Peñota": 1.2,
       "Chimborazo": 2.1, "Cotopaxi": -2.1, "Nevado Sajama": -2.4, "Illimani": 2.5,
       "Volcán Tajumulco": -1.5, "Volcán Barú": 0.2, "Volcán Irazú": 1.5,
@@ -355,7 +363,8 @@
       "Monte Stanley": 0.4, "Monte Meru": 0.1, "Monte Elgon": 2.9,
       "Jebel M'Goun": -2.0, "Monte Camerún": 2.1, "Ojos del Salado": -1.6,
       "Huascarán": 2.9, "Mount Logan": 2.6, "Alpamayo": 2.5,
-      "Pico de Orizaba": -1.5, "Mount Rainier": 1.3, "Fitz Roy": 0.4, "Volcán Villarrica": -1.8
+      "Pico de Orizaba": -1.5, "Mount Rainier": 1.3, "Fitz Roy": 0.4, "Volcán Villarrica": -1.8,
+      "Monte Olimpo (Mytikas)": 0.4, "Monte Kazbek": 0.7
     };
 
     const TRAILHEADS_REFUGES = {
@@ -378,6 +387,7 @@
       "Mulhacén": { start: "Capileira / Hoya del Portillo (2.150 m)", refuge: "Refugio de Poqueira (2.500 m) / Vivac La Caldera" },
       "Aneto": { start: "La Besurta (1.900 m)", refuge: "Refugio de La Renclusa (2.140 m)" },
       "Monte Perdido": { start: "Pradera de Ordesa (1.320 m)", refuge: "Refugio de Góriz (2.200 m)" },
+      "Gran Bachimala & Punta del Sabre": { start: "Refugio de Viadós (1.760 m)", refuge: "Collado Señal de Viadós (2.550 m) → Cresta Punta del Sabre (3.136 m)" },
       "Almanzor": { start: "Plataforma de Gredos (1.770 m)", refuge: "Refugio Laguna Grande (1.950 m)" },
       "Peñalara": { start: "Puerto de Cotos (1.830 m)", refuge: "Refugio Zabala (2.080 m, libre / emergencia)" },
       "Moncayo": { start: "Santuario del Moncayo (1.620 m)", refuge: "Sin refugio guardado en ruta (Santuario al inicio)" },
@@ -406,7 +416,9 @@
       "Pico de Orizaba": { start: "Tlachichuca / Hidalgo", refuge: "Refugio Piedra Grande (4.260 m)" },
       "Mount Rainier": { start: "Paradise (1.645 m)", refuge: "Camp Muir (3.100 m, refugio público)" },
       "Fitz Roy": { start: "El Chaltén (400 m)", refuge: "Campamentos Poincenot y Río Blanco" },
-      "Volcán Villarrica": { start: "Centro de Ski Pucón (1.400 m)", refuge: "Sin refugio en altura (ataque en el día)" }
+      "Volcán Villarrica": { start: "Centro de Ski Pucón (1.400 m)", refuge: "Sin refugio en altura (ataque en el día)" },
+      "Monte Olimpo (Mytikas)": { start: "Prionia (1.100 m)", refuge: "Spilios Agapitos (Refugio A, 2.100 m)" },
+      "Monte Kazbek": { start: "Iglesia de Gergeti (2.170 m)", refuge: "Bethlemi Hut / Meteo Station (3.653 m)" }
     };
 
     const AVALANCHE_LINKS = {
@@ -439,7 +451,9 @@
       "Nepal / China": "+977-1-4411299 (HRA)",
       "Marruecos": "15 / 19 (Gendarmería)",
       "Tanzania": "+255 27 275 4265",
-      "Japón": "110 / 119"
+      "Japón": "110 / 119",
+      "Grecia": "112",
+      "Georgia": "112"
     };
 
     const AGENCY_LINKS = {
@@ -458,6 +472,7 @@
       "Grossglockner": { label: "Bergführer Kals", url: "https://www.bergfuehrer-kals.at/" },
       "Aneto": { label: "Compañía de Guías de Benasque", url: "https://www.guiasdebenasque.com/" },
       "Monte Perdido": { label: "Compañía de Guías de Torla", url: "https://www.guiasdetorla.com/" },
+      "Gran Bachimala & Punta del Sabre": { label: "Compañía de Guías de Benasque", url: "https://www.guiasdebenasque.com/" },
       "Almanzor": { label: "Explore-Share (Gredos)", url: "https://www.explore-share.com/" },
       "Teide": { label: "Explore-Share (Teide)", url: "https://www.explore-share.com/" },
       "Mulhacén": { label: "Explore-Share (Sierra Nevada)", url: "https://www.explore-share.com/" },
@@ -483,6 +498,7 @@
       "Teide": { label: "PN del Teide · Permisos", url: "https://www.reservasparquesnacionales.es/" },
       "Aneto": { label: "Montaña Segura · Aneto", url: "https://montanasegura.com/subir-al-aneto/" },
       "Monte Perdido": { label: "Montaña Segura · Monte Perdido", url: "https://montanasegura.com/subir-al-monte-perdido/" },
+      "Gran Bachimala & Punta del Sabre": { label: "Wikiloc · Circular Sabre–Bachimala", url: "https://es.wikiloc.com/rutas-alpinismo/bachimala-3-177-m-por-la-punta-del-sabre-3-136-m-f-18395526" },
       "Mulhacén": { label: "PN Sierra Nevada", url: "https://www.juntadeandalucia.es/medioambiente/portal/areas-tematicas/espacios-protegidos/parques-nacionales/sierra-nevada" },
       "Peñalara": { label: "PN Sierra de Guadarrama", url: "https://www.parquenacionalsierraguadarrama.es/" },
       "La Maliciosa": { label: "PN Sierra de Guadarrama", url: "https://www.parquenacionalsierraguadarrama.es/" },
@@ -493,6 +509,38 @@
     };
 
     const wikiPhotoCache = {};
+    const WIKI_TITLES = {
+      "Gran Bachimala & Punta del Sabre": "Gran Bachimala",
+      "Monte Olimpo (Mytikas)": "Mount Olympus",
+      "Monte Kazbek": "Mount Kazbek",
+      "Cervino": "Matterhorn",
+      "Monte Rosa": "Monte Rosa",
+      "Monte Stanley": "Mount Stanley",
+      "Monte Meru": "Mount Meru (Tanzania)",
+      "Monte Elgon": "Mount Elgon",
+      "Jebel M'Goun": "M'Goun",
+      "Monte Camerún": "Mount Cameroon",
+      "Volcán Tajumulco": "Volcán Tajumulco",
+      "Volcán Barú": "Volcán Barú",
+      "Volcán Irazú": "Irazú Volcano",
+      "Nevado Sajama": "Nevado Sajama",
+      "Volcán Villarrica": "Villarrica (volcano)",
+      "Pico del Lobo": "Pico del Lobo",
+      "La Maliciosa": "La Maliciosa",
+      "La Peñota": "La Peñota",
+      "Ojos del Salado": "Ojos del Salado",
+      "Huascarán": "Huascarán",
+      "Alpamayo": "Alpamayo",
+      "Pico de Orizaba": "Pico de Orizaba",
+      "Mount Rainier": "Mount Rainier",
+      "Mount Logan": "Mount Logan",
+      "Fitz Roy": "Fitz Roy"
+    };
+
+    const FALLBACK_PHOTOS = {
+      "Monte Olimpo (Mytikas)": "https://commons.wikimedia.org/wiki/Special:FilePath/Mytikas.jpg?width=800"
+    };
+
     async function loadMountainPhoto(m) {
       const wrap = document.getElementById('d-hero-wrap');
       const img = document.getElementById('d-hero-img');
@@ -506,9 +554,9 @@
         }
         return;
       }
-      const tryLang = async (lang) => {
+      const tryLang = async (lang, title) => {
         try {
-          const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(m.name.replace(/ /g, '_'))}`;
+          const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`;
           const res = await fetch(url);
           if (!res.ok) return null;
           const data = await res.json();
@@ -517,11 +565,41 @@
           return null;
         }
       };
-      const photo = (await tryLang('es')) || (await tryLang('en'));
+      const tryCommons = async (query) => {
+        try {
+          const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&gsrlimit=1&prop=imageinfo&iiprop=url&iiurlwidth=800&format=json&origin=*`;
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          const data = await res.json();
+          const pages = data?.query?.pages;
+          if (!pages) return null;
+          const first = Object.values(pages)[0];
+          const info = first?.imageinfo?.[0];
+          return info?.thumburl || info?.url || null;
+        } catch (_) {
+          return null;
+        }
+      };
+      const altTitle = WIKI_TITLES[m.name] || m.name;
+      const photo =
+        (await tryLang('es', m.name)) ||
+        (await tryLang('es', altTitle)) ||
+        (await tryLang('en', altTitle)) ||
+        (await tryLang('en', m.name)) ||
+        (await tryCommons(`${altTitle} mountain`)) ||
+        FALLBACK_PHOTOS[m.name] ||
+        null;
       wikiPhotoCache[m.name] = photo;
       if (currentMountain === m && photo) {
         img.src = photo;
         img.alt = m.name;
+        img.onerror = () => {
+          if (FALLBACK_PHOTOS[m.name] && img.src !== FALLBACK_PHOTOS[m.name]) {
+            img.src = FALLBACK_PHOTOS[m.name];
+          } else {
+            wrap.classList.add('hidden');
+          }
+        };
         wrap.classList.remove('hidden');
       }
     }
@@ -770,7 +848,6 @@
       const isRain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95);
       const isSnow = (code >= 71 && code <= 77) || (code >= 85 && code <= 86) || (temp <= 1 && weather.wind > 18);
 
-      // Atmósfera y niebla acorde al clima real de la cumbre
       if (isRain || isSnow || code >= 45) {
         scene.fog = new THREE.FogExp2(isSnow ? 0x1e293b : 0x0f172a, isSnow ? 0.0045 : 0.0038);
       } else {
@@ -804,21 +881,18 @@
       const curve = new THREE.CatmullRomCurve3(pts);
       activeRouteCurve = curve;
 
-      // Halo translúcido exterior para legibilidad sobre roca, nieve o bosque
       const halo = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 96, 0.72, 10, false),
         new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.24, depthWrite: false })
       );
       grp.add(halo);
 
-      // Núcleo fino y luminoso de la ruta
       const core = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 96, 0.28, 10, false),
         new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: colorHex, emissiveIntensity: 0.85, roughness: 0.25 })
       );
       grp.add(core);
 
-      // Hitos discretos a lo largo del recorrido
       const markerGeo = new THREE.SphereGeometry(0.42, 10, 10);
       const markerMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: colorHex, emissiveIntensity: 0.55 });
       for (let i = 1; i < pts.length - 1; i += 2) {
@@ -827,7 +901,6 @@
         grp.add(m);
       }
 
-      // Marcador de inicio (anillo base)
       const start = pts[0];
       const baseRing = new THREE.Mesh(
         new THREE.RingGeometry(0.9, 1.55, 24),
@@ -837,7 +910,6 @@
       baseRing.position.set(start.x, start.y + 0.15, start.z);
       grp.add(baseRing);
 
-      // Bandera estilizada en la cumbre real
       const end = pts[pts.length - 1];
       const pole = new THREE.Mesh(
         new THREE.CylinderGeometry(0.11, 0.14, 6.2, 10),
@@ -888,7 +960,6 @@
         const y = pos.getY(i);
         const x = pos.getX(i);
         const z = pos.getZ(i);
-        // Priorizar la zona central para no elegir una esquina del tile vecino
         if (Math.hypot(x, z) < TERRAIN_SIZE * 0.36 && y > maxY) {
           maxY = y; sx = x; sz = z;
         }
@@ -932,12 +1003,34 @@
       const lblStart = makeTextSprite('Inicio', 'rgba(14,116,144,0.85)', 'rgba(125,211,252,0.8)');
       lblStart.position.set(startPt.x, startPt.y + 4.5, startPt.z);
       routeGroup.add(lblStart);
-      const lblMid = makeTextSprite('Refugio / Paso', 'rgba(180,83,9,0.85)', 'rgba(253,186,116,0.8)');
+      const isBachimala = m.name === 'Gran Bachimala & Punta del Sabre';
+      const lblMid = makeTextSprite(isBachimala ? 'Punta del Sabre (3.136 m)' : 'Refugio / Paso', 'rgba(180,83,9,0.85)', 'rgba(253,186,116,0.8)');
       lblMid.position.set(midPt.x, midPt.y + 4.5, midPt.z);
       routeGroup.add(lblMid);
       const lblSum = makeTextSprite(fmtElev(m.elev), 'rgba(15,23,42,0.9)', 'rgba(248,113,113,0.9)');
       lblSum.position.set(endPt.x, endPt.y + 8.5, endPt.z);
       routeGroup.add(lblSum);
+
+      // Trazado de bajada circular por la vía normal para Gran Bachimala & Punta del Sabre
+      if (isBachimala) {
+        const retPts = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12;
+          const arc = Math.sin(t * Math.PI) * 14;
+          const perpX = Math.sin(angle) * arc;
+          const perpZ = -Math.cos(angle) * arc;
+          const x = (i === 0) ? summit.x : (i === 12) ? startX : summit.x + (startX - summit.x) * t + perpX;
+          const z = (i === 0) ? summit.z : (i === 12) ? startZ : summit.z + (startZ - summit.z) * t + perpZ;
+          const y = sampleHeightAt(geo, x, z) + 0.55;
+          retPts.push(new THREE.Vector3(x, y, z));
+        }
+        const retCurve = new THREE.CatmullRomCurve3(retPts);
+        const retTube = new THREE.Mesh(
+          new THREE.TubeGeometry(retCurve, 72, 0.24, 8, false),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78 })
+        );
+        routeGroup.add(retTube);
+      }
       localGroup.add(routeGroup);
     }
 
@@ -960,7 +1053,7 @@
     }
 
     async function loadAlignedTileTexture(layer, m) {
-      const z = 12;
+      const z = m.elev >= 5200 ? 12 : 13;
       const tf = latLonToTileFloat(m.lat, m.lon, z);
       const tx0 = Math.floor(tf.x - 0.5);
       const ty0 = Math.floor(tf.y - 0.5);
@@ -1001,10 +1094,10 @@
       for (let i = 0; i < nrm.count && i < size * size; i++) {
         const ny = Math.max(-1, Math.min(1, nrm.getY(i)));
         const deg = Math.acos(Math.abs(ny)) * 180 / Math.PI;
-        let r = 16, g = 185, b = 129; // <28° verde
-        if (deg >= 45) { r = 192; g = 38; b = 211; } // >45° morado
-        else if (deg >= 35) { r = 249; g = 115; b = 22; } // 35-45° naranja
-        else if (deg >= 28) { r = 251; g = 191; b = 36; } // 28-35° amarillo
+        let r = 16, g = 185, b = 129;
+        if (deg >= 45) { r = 192; g = 38; b = 211; }
+        else if (deg >= 35) { r = 249; g = 115; b = 22; }
+        else if (deg >= 28) { r = 251; g = 191; b = 36; }
         const o = i * 4;
         imgData.data[o] = r; imgData.data[o + 1] = g; imgData.data[o + 2] = b; imgData.data[o + 3] = 255;
       }
@@ -1015,7 +1108,7 @@
     }
 
     async function fetchTerrariumDEM(m, geo) {
-      const z = 12;
+      const z = m.elev >= 5200 ? 12 : 13;
       const tf = latLonToTileFloat(m.lat, m.lon, z);
       const tx0 = Math.floor(tf.x - 0.5);
       const ty0 = Math.floor(tf.y - 0.5);
@@ -1037,30 +1130,46 @@
       if (!loaded || currentMountain !== m || !localMesh) return;
 
       const data = ctx.getImageData(0, 0, 512, 512).data;
+      const rawGrid = new Float32Array(512 * 512);
+      for (let i = 0; i < 512 * 512; i++) {
+        rawGrid[i] = (data[i * 4] * 256 + data[i * 4 + 1] + data[i * 4 + 2] / 256) - 32768;
+      }
+      // Suavizado 3x3 ligero para eliminar escalones de cuantización conservando aristas
       const hGrid = new Float32Array(512 * 512);
       let minH = Infinity, maxH = -Infinity;
-      for (let i = 0; i < 512 * 512; i++) {
-        const h = (data[i * 4] * 256 + data[i * 4 + 1] + data[i * 4 + 2] / 256) - 32768;
-        hGrid[i] = h;
-        if (h < minH) minH = h;
-        if (h > maxH) maxH = h;
+      for (let y = 0; y < 512; y++) {
+        for (let x = 0; x < 512; x++) {
+          const y0 = Math.max(0, y - 1), y1 = Math.min(511, y + 1);
+          const x0 = Math.max(0, x - 1), x1 = Math.min(511, x + 1);
+          const avg = (
+            rawGrid[y * 512 + x] * 4 +
+            rawGrid[y * 512 + x0] + rawGrid[y * 512 + x1] +
+            rawGrid[y0 * 512 + x] + rawGrid[y1 * 512 + x]
+          ) / 8;
+          hGrid[y * 512 + x] = avg;
+          if (avg < minH) minH = avg;
+          if (avg > maxH) maxH = avg;
+        }
       }
       lastDemGrid = hGrid;
       const span = Math.max(120, maxH - minH);
-      const targetScale = Math.min(46, Math.max(24, m.elev / 165)) / span;
+      const targetScale = Math.min(48, Math.max(25, m.elev / 160)) / span;
       const pos = geo.attributes.position;
       const segs = TERRAIN_SEGS + 1;
-
       for (let iy = 0; iy < segs; iy++) {
+        const v = (iy / TERRAIN_SEGS) * 511;
+        const y0 = Math.floor(v);
+        const y1 = Math.min(511, y0 + 1);
+        const dy = v - y0;
         for (let ix = 0; ix < segs; ix++) {
-          const fx = (ix / (segs - 1)) * 510;
-          const fy = (iy / (segs - 1)) * 510;
-          const x0 = Math.floor(fx), y0 = Math.floor(fy);
-          const dx = fx - x0, dy = fy - y0;
+          const u = (ix / TERRAIN_SEGS) * 511;
+          const x0 = Math.floor(u);
+          const x1 = Math.min(511, x0 + 1);
+          const dx = u - x0;
           const h00 = hGrid[y0 * 512 + x0];
-          const h10 = hGrid[y0 * 512 + x0 + 1];
-          const h01 = hGrid[(y0 + 1) * 512 + x0];
-          const h11 = hGrid[(y0 + 1) * 512 + x0 + 1];
+          const h10 = hGrid[y0 * 512 + x1];
+          const h01 = hGrid[y1 * 512 + x0];
+          const h11 = hGrid[y1 * 512 + x1];
           const hInterp = (h00 * (1 - dx) + h10 * dx) * (1 - dy) + (h01 * (1 - dx) + h11 * dx) * dy;
           const idx = iy * segs + ix;
           pos.setY(idx, Math.max(0, (hInterp - minH) * targetScale));
@@ -1277,7 +1386,6 @@
       const tr = TRAILHEADS_REFUGES[m.name];
       document.getElementById('d-start-point').textContent = tr?.start ? `🚩 Inicio: ${tr.start}` : '';
       document.getElementById('d-refuge').textContent = tr?.refuge ? `🛖 Refugio: ${tr.refuge}` : '';
-      // Encuadre adaptativo para que los picos de gran altura no se recorten
       localDist = m.elev >= 5500 ? 118 : (m.elev >= 3800 ? 104 : 92);
       localPitch = m.elev >= 5500 ? 0.46 : 0.52;
       localLookY = m.elev >= 5500 ? 18 : (m.elev >= 3800 ? 14 : 11);
